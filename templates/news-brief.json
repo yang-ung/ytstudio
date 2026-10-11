@@ -1,0 +1,33 @@
+{
+  "id": "news-brief",
+  "name": "뉴스 요약",
+  "genre": "뉴스",
+  "description": "입력한 기사·자료를 근거로 핵심만 정리. 자료에 없는 사실은 쓰지 않는다.",
+  "tone": "중립적인 뉴스 해요체. 출처 자료에 있는 사실만, 의견은 '전망'으로 구분.",
+  "requiresSource": true,
+  "variants": {
+    "short": { "targetSec": [35, 58], "structure": [
+      { "role": "hook", "sec": 4, "rule": "무슨 일이 일어났는지 한 문장." },
+      { "role": "fact", "count": 3, "sec": 11, "rule": "자료 속 핵심 사실 하나씩." },
+      { "role": "outlook", "sec": 8, "rule": "앞으로 지켜볼 점." },
+      { "role": "cta", "sec": 3, "rule": "짧은 마무리." }
+    ] },
+    "long": { "targetSec": [300, 600], "structure": [
+      { "role": "hook", "sec": 15, "rule": "핵심 사건 요약." },
+      { "role": "background", "sec": 60, "rule": "배경 설명." },
+      { "role": "fact", "count": 5, "sec": 60, "rule": "핵심 사실과 숫자." },
+      { "role": "outlook", "sec": 45, "rule": "전망과 쟁점." },
+      { "role": "cta", "sec": 8, "rule": "구독 요청." }
+    ] }
+  },
+  "visual": {
+    "default": { "kind": "text-card" },
+    "byRole": { "hook": { "kind": "ai-image", "style": "보도사진 느낌의 상징적 장면, 실존 인물 얼굴 없음" } }
+  },
+  "overlays": { "fact": ["title"], "hook": ["label"] },
+  "captions": { "short": "bold-center", "long": "bottom" },
+  "palette": { "bg": "#111111", "fg": "#ffffff", "accent": "#e63946" },
+  "voice": { "voice": "Yuna", "rate": 1.05 },
+  "music": { "mood": "news", "volume": 0.08 },
+  "package": { "titleCount": 5, "thumbnailText": "사건 핵심어 8자 이내" }
+}

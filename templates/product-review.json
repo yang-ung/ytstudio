@@ -1,0 +1,35 @@
+{
+  "id": "product-review",
+  "name": "제품 리뷰",
+  "genre": "리뷰",
+  "description": "직접 올린 제품 사진을 중심으로 장단점과 추천 대상을 정리.",
+  "tone": "솔직한 해요체. 장점과 단점을 균형 있게, 광고성 과장 금지.",
+  "variants": {
+    "short": { "targetSec": [40, 58], "structure": [
+      { "role": "hook", "sec": 4, "rule": "이 제품을 살지 말지 한 문장 질문." },
+      { "role": "pro", "count": 2, "sec": 10, "rule": "장점 하나씩, 구체적 사용 장면." },
+      { "role": "con", "sec": 10, "rule": "아쉬운 점 하나." },
+      { "role": "verdict", "sec": 8, "rule": "추천 대상과 비추천 대상." },
+      { "role": "cta", "sec": 3, "rule": "짧은 마무리." }
+    ] },
+    "long": { "targetSec": [360, 720], "structure": [
+      { "role": "hook", "sec": 20, "rule": "결론 예고." },
+      { "role": "intro", "sec": 40, "rule": "제품 소개와 사용 기간." },
+      { "role": "pro", "count": 4, "sec": 60, "rule": "장점." },
+      { "role": "con", "count": 2, "sec": 50, "rule": "단점." },
+      { "role": "verdict", "sec": 40, "rule": "추천 대상." },
+      { "role": "cta", "sec": 8, "rule": "구독 요청." }
+    ] }
+  },
+  "visual": {
+    "default": { "kind": "upload", "fallback": "ai-image", "style": "제품 사진, 밝은 배경" },
+    "byRole": { "verdict": { "kind": "text-card" }, "cta": { "kind": "text-card" } }
+  },
+  "overlays": { "pro": ["label", "title"], "con": ["label", "title"], "hook": ["title"] },
+  "labels": { "pro": "장점", "con": "단점" },
+  "captions": { "short": "bold-center", "long": "bottom" },
+  "palette": { "bg": "#f4f1ea", "fg": "#1b1b1b", "accent": "#2a9d8f" },
+  "voice": { "voice": "Yuna", "rate": 1.05 },
+  "music": { "mood": "light", "volume": 0.1 },
+  "package": { "titleCount": 5, "thumbnailText": "제품명+한줄평" }
+}

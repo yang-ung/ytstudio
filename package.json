@@ -1,0 +1,17 @@
+{
+  "name": "ytstudio",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "주제를 넣으면 장르 템플릿에 맞춰 유튜브 숏폼·롱폼을 만들어 주는 개인용 스튜디오",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "ffmpeg-static": "^5.3.0"
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "id": "quiz",
+  "name": "퀴즈",
+  "genre": "퀴즈",
+  "description": "문제-정답을 번갈아 보여 주는 참여형.",
+  "tone": "밝은 해요체. 문제는 짧게, 정답 뒤 한 줄 해설.",
+  "variants": {
+    "short": { "targetSec": [40, 58], "structure": [
+      { "role": "hook", "sec": 3, "rule": "몇 문제 맞힐 수 있는지 도전 제안." },
+      { "role": "question", "count": 3, "sec": 6, "pairWith": "answer", "rule": "문제만 말한다. 보기 2~3개 가능." },
+      { "role": "answer", "count": 3, "sec": 7, "rule": "바로 앞 문제의 정답과 한 줄 해설." },
+      { "role": "cta", "sec": 3, "rule": "몇 개 맞혔는지 댓글 요청." }
+    ] },
+    "long": { "targetSec": [300, 600], "structure": [
+      { "role": "hook", "sec": 15, "rule": "도전 제안과 규칙." },
+      { "role": "question", "count": 15, "sec": 12, "pairWith": "answer", "rule": "문제만 말한다." },
+      { "role": "answer", "count": 15, "sec": 18, "rule": "정답과 해설." },
+      { "role": "cta", "sec": 8, "rule": "점수 공유 요청." }
+    ] }
+  },
+  "visual": {
+    "default": { "kind": "text-card" },
+    "byRole": { "answer": { "kind": "ai-image", "style": "정답을 상징하는 밝은 일러스트" } }
+  },
+  "overlays": { "question": ["label", "title"], "answer": ["label"] },
+  "labels": { "question": "Q", "answer": "A" },
+  "captions": { "short": "bold-center", "long": "bottom" },
+  "palette": { "bg": "#1d1147", "fg": "#ffffff", "accent": "#ffbe0b" },
+  "voice": { "voice": "Yuna", "rate": 1.05 },
+  "music": { "mood": "playful", "volume": 0.1 },
+  "package": { "titleCount": 5, "thumbnailText": "도전 문구 8자 이내" }
+}

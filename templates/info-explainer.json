@@ -1,0 +1,31 @@
+{
+  "id": "info-explainer",
+  "name": "정보 설명",
+  "genre": "정보",
+  "description": "궁금증 하나를 정해 짧고 정확하게 풀어 주는 설명형.",
+  "tone": "차분하고 명확한 해요체. 숫자와 예시로 설명, 확인 안 된 사실은 단정하지 않는다.",
+  "variants": {
+    "short": { "targetSec": [35, 58], "structure": [
+      { "role": "hook", "sec": 4, "rule": "의외의 사실이나 질문으로 시작." },
+      { "role": "point", "count": 3, "sec": 12, "rule": "핵심 하나씩. 쉬운 비유나 숫자 하나." },
+      { "role": "cta", "sec": 4, "rule": "한 줄 요약과 저장 유도." }
+    ] },
+    "long": { "targetSec": [360, 720], "structure": [
+      { "role": "hook", "sec": 20, "rule": "시청자가 겪는 문제나 궁금증으로 시작." },
+      { "role": "intro", "sec": 30, "rule": "오늘 다룰 내용 목차." },
+      { "role": "point", "count": 5, "sec": 80, "rule": "소주제마다 설명, 예시, 흔한 오해 하나." },
+      { "role": "summary", "sec": 30, "rule": "핵심 다시 정리." },
+      { "role": "cta", "sec": 10, "rule": "구독과 질문 요청." }
+    ] }
+  },
+  "visual": {
+    "default": { "kind": "ai-image", "style": "깔끔한 일러스트, 정보 그래픽 느낌, 여백 많음" },
+    "byRole": { "intro": { "kind": "text-card" }, "summary": { "kind": "text-card" }, "cta": { "kind": "text-card" } }
+  },
+  "overlays": { "point": ["title"], "hook": ["title"] },
+  "captions": { "short": "bold-center", "long": "bottom" },
+  "palette": { "bg": "#0f1d2b", "fg": "#ffffff", "accent": "#5ec8ff" },
+  "voice": { "voice": "Yuna", "rate": 1.05 },
+  "music": { "mood": "calm", "volume": 0.1 },
+  "package": { "titleCount": 5, "thumbnailText": "질문형 8자 이내" }
+}

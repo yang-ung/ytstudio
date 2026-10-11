@@ -1,0 +1,180 @@
+import { createServer } from 'node:http';
+import { createReadStream, existsSync, statSync, writeFileSync } from 'node:fs';
+import { extname, join, normalize, relative, resolve, sep } from 'node:path';
+import { ROOT, dataDir, projectDir } from './lib/paths.mjs';
+import { loadTemplates, templateSummary, FORMATS } from './lib/templates.mjs';
+import { createProject, deleteProject, getProject, listProjects, saveProject } from './lib/db.mjs';
+import { STEPS, STEP_LABELS, isRunning, nextSteps, redoScene, startJob } from './lib/pipeline.mjs';
+import { getLLM } from './providers/llm.mjs';
+import { hasCodexLogin } from './providers/codex-auth.mjs';
+import { imageProvider } from './providers/image.mjs';
+import { getTTS } from './providers/tts.mjs';
+
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.mp4': 'video/mp4', '.wav': 'audio/wav', '.json': 'application/json' };
+const UPLOAD_EXT = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp' };
+const MAX_UPLOAD = 20 * 1024 * 1024;
+
+class HttpError extends Error { constructor(status, message) { super(message); this.status = status; } }
+
+const send = (res, status, body) => {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify(body));
+};
+
+async function readBody(req, limit = 2 * 1024 * 1024) {
+  const chunks = []; let size = 0;
+  for await (const c of req) { size += c.length; if (size > limit) throw new HttpError(413, '요청이 너무 큽니다.'); chunks.push(c); }
+  return Buffer.concat(chunks);
+}
+const readJson = async req => { const b = await readBody(req); try { return b.length ? JSON.parse(b) : {}; } catch { throw new HttpError(400, 'JSON 형식이 아닙니다.'); } };
+
+function mediaUrl(id, path) {
+  if (!path) return null;
+  const rel = relative(join(dataDir(), 'projects', String(id)), path);
+  if (rel.startsWith('..') || rel.includes(`..${sep}`)) return null;
+  return `/media/${id}/${rel.split(sep).map(encodeURIComponent).join('/')}?v=${existsSync(path) ? Math.round(statSync(path).mtimeMs) : 0}`;
+}
+
+function view(p) {
+  if (!p) return p;
+  const scenes = (p.data.scenes || []).map(s => ({
+    ...s,
+    voice: s.voice && { durationSec: s.voice.durationSec, cues: s.voice.cues, url: mediaUrl(p.id, s.voice.audioPath) },
+    visual: s.visual && { kind: s.visual.kind, locked: Boolean(s.visual.locked), warnings: s.visual.warnings || [], url: mediaUrl(p.id, s.visual.assetPath) },
+  }));
+  const render = p.data.render && { ...p.data.render, url: mediaUrl(p.id, p.data.render.path), path: undefined };
+  const pkg = p.data.package && { ...p.data.package, thumbnailUrl: mediaUrl(p.id, p.data.package.thumbnailPath), thumbnailPath: undefined };
+  return { ...p, running: isRunning(p.id), data: { ...p.data, scenes, render, package: pkg } };
+}
+
+function mustProject(id) {
+  const p = getProject(Number(id));
+  if (!p) throw new HttpError(404, '프로젝트가 없습니다.');
+  return p;
+}
+const notRunning = p => { if (isRunning(p.id)) throw new HttpError(409, '작업이 끝난 뒤 다시 시도하세요.'); };
+
+async function api(req, res, url) {
+  const parts = url.pathname.split('/').filter(Boolean).slice(1); // after 'api'
+  const m = req.method;
+  if (m === 'GET' && parts[0] === 'status') {
+    const llm = getLLM();
+    let voices = [];
+    try { voices = await getTTS().voices(); } catch {}
+    return send(res, 200, { llm: llm.name, model: llm.model, codexLogin: hasCodexLogin(), image: imageProvider() ? 'openai(ChatGPT 로그인)' : '없음(카드로 대체)', tts: getTTS().name, voices, steps: STEPS, stepLabels: STEP_LABELS });
+  }
+  if (m === 'GET' && parts[0] === 'templates') return send(res, 200, [...loadTemplates().values()].map(templateSummary));
+  if (parts[0] !== 'projects') throw new HttpError(404, '없는 주소입니다.');
+  if (parts.length === 1) {
+    if (m === 'GET') return send(res, 200, listProjects().map(p => ({ id: p.id, title: p.data.title || p.topic, topic: p.topic, templateId: p.templateId, format: p.format, status: p.status, step: p.step, updatedAt: p.updatedAt, running: isRunning(p.id) })));
+    if (m === 'POST') {
+      const b = await readJson(req);
+      const templates = loadTemplates();
+      const t = templates.get(b.templateId);
+      if (!t) throw new HttpError(400, '템플릿을 고르세요.');
+      if (!FORMATS[b.format] || !t.variants[b.format]) throw new HttpError(400, '이 템플릿이 지원하지 않는 형식입니다.');
+      const topic = String(b.topic || '').trim();
+      if (!topic) throw new HttpError(400, '주제를 입력하세요.');
+      const p = createProject({ templateId: t.id, format: b.format, topic: topic.slice(0, 200), source: String(b.source || '').slice(0, 20000), notes: String(b.notes || '').slice(0, 2000) });
+      if (b.autoRun !== false) startJob(p.id, b.through === 'script' ? ['script'] : STEPS);
+      return send(res, 201, view(getProject(p.id)));
+    }
+  }
+  const p = mustProject(parts[1]);
+  const sub = parts[2];
+  if (!sub) {
+    if (m === 'GET') return send(res, 200, view(p));
+    if (m === 'DELETE') { notRunning(p); deleteProject(p.id); return send(res, 200, { ok: true }); }
+    if (m === 'PATCH') {
+      notRunning(p);
+      const b = await readJson(req);
+      for (const k of ['topic', 'notes', 'source']) if (typeof b[k] === 'string') p[k] = b[k];
+      if (b.title !== undefined) p.data.title = String(b.title).slice(0, 100);
+      if (Array.isArray(b.scenes)) {
+        for (const edit of b.scenes) {
+          const s = p.data.scenes?.find(x => x.id === edit.id);
+          if (!s) throw new HttpError(400, `없는 장면: ${edit.id}`);
+          if (typeof edit.narration === 'string' && edit.narration !== s.narration) { s.narration = edit.narration.trim(); s.voice = null; }
+          if (typeof edit.overlayText === 'string') s.overlayText = edit.overlayText.slice(0, 24);
+          if (typeof edit.visualPrompt === 'string') s.visualPrompt = edit.visualPrompt;
+        }
+        delete p.data.render;
+      }
+      return send(res, 200, view(saveProject(p)));
+    }
+  }
+  if (sub === 'run' && m === 'POST') {
+    notRunning(p);
+    const b = await readJson(req);
+    const steps = Array.isArray(b.steps) ? b.steps : nextSteps(b.from || 'script');
+    if (steps[0] !== 'script' && !p.data.scenes?.length) throw new HttpError(400, '대본부터 만드세요.');
+    try { startJob(p.id, steps); } catch (e) { throw new HttpError(400, e.message); }
+    return send(res, 202, view(getProject(p.id)));
+  }
+  if (sub === 'scenes' && parts[3] && m === 'POST') {
+    notRunning(p);
+    const what = parts[4];
+    if (what === 'upload') {
+      const ext = UPLOAD_EXT[(req.headers['content-type'] || '').split(';')[0]];
+      if (!ext) throw new HttpError(415, 'PNG, JPG, WEBP만 올릴 수 있습니다.');
+      const s = p.data.scenes?.find(x => x.id === parts[3]);
+      if (!s) throw new HttpError(404, '장면이 없습니다.');
+      const file = join(projectDir(p.id, 'visual'), `${s.id}-upload-${Date.now()}${ext}`);
+      writeFileSync(file, await readBody(req, MAX_UPLOAD));
+      s.visual = { kind: 'upload', assetPath: file, locked: true, warnings: [] };
+      delete p.data.render;
+      return send(res, 200, view(saveProject(p)));
+    }
+    if (what === 'voice' || what === 'visual') {
+      try { return send(res, 200, view(await redoScene(p.id, parts[3], what))); }
+      catch (e) { throw new HttpError(400, e.message); }
+    }
+  }
+  throw new HttpError(404, '없는 주소입니다.');
+}
+
+function serveFile(res, file, cache = 'no-cache') {
+  if (!existsSync(file) || !statSync(file).isFile()) { res.writeHead(404); return res.end('not found'); }
+  res.writeHead(200, { 'Content-Type': TYPES[extname(file).toLowerCase()] || 'application/octet-stream', 'Content-Length': statSync(file).size, 'Cache-Control': cache });
+  createReadStream(file).pipe(res);
+}
+
+function serveMedia(req, res, url) {
+  const [, , id, ...rest] = url.pathname.split('/');
+  const base = resolve(dataDir(), 'projects', String(Number(id)));
+  const file = resolve(base, ...rest.map(decodeURIComponent));
+  if (!file.startsWith(base + sep)) { res.writeHead(403); return res.end(); }
+  const size = existsSync(file) ? statSync(file).size : 0;
+  const range = req.headers.range?.match(/bytes=(\d*)-(\d*)/);
+  if (range && size) { // 영상 탐색용 범위 요청
+    const start = range[1] ? Number(range[1]) : 0;
+    const end = range[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
+    res.writeHead(206, { 'Content-Type': TYPES[extname(file)] || 'application/octet-stream', 'Content-Range': `bytes ${start}-${end}/${size}`, 'Accept-Ranges': 'bytes', 'Content-Length': end - start + 1 });
+    return createReadStream(file, { start, end }).pipe(res);
+  }
+  return serveFile(res, file);
+}
+
+export function createApp() {
+  return createServer(async (req, res) => {
+    const url = new URL(req.url, 'http://localhost');
+    try {
+      if (url.pathname.startsWith('/api/')) return await api(req, res, url);
+      if (url.pathname.startsWith('/media/')) return serveMedia(req, res, url);
+      const rel = url.pathname === '/' ? 'index.html' : normalize(url.pathname).replace(/^[/\\]+/, '');
+      const file = resolve(ROOT, 'web', rel);
+      if (!file.startsWith(resolve(ROOT, 'web') + sep)) { res.writeHead(403); return res.end(); }
+      return serveFile(res, file);
+    } catch (e) {
+      if (!(e instanceof HttpError)) console.error(e);
+      send(res, e.status || 500, { error: e.message });
+    }
+  });
+}
+
+if (import.meta.main) {
+  const port = Number(process.env.PORT || 5310);
+  const host = process.env.HOST || '127.0.0.1';
+  createApp().listen(port, host, () => console.log(`ytStudio: http://${host}:${port}`));
+}
