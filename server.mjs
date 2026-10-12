@@ -74,6 +74,7 @@ function listSamples() {
     id: String(g.id || ''), title: String(g.title || ''), description: String(g.description || ''), createdAt: g.createdAt || null,
     items: (Array.isArray(g.items) ? g.items : []).filter(it => SAMPLE_FILE.test(String(it.file || '')) && existsSync(join(samplesDir(), it.file))).map(it => ({
       label: String(it.label || it.file), note: String(it.note || ''),
+      poster: SAMPLE_FILE.test(String(it.poster || '')) && existsSync(join(samplesDir(), it.poster)) ? `/samples-media/${encodeURIComponent(it.poster)}` : null,
       url: `/samples-media/${encodeURIComponent(it.file)}?v=${Math.round(statSync(join(samplesDir(), it.file)).mtimeMs)}`,
     })),
   })).filter(g => g.items.length);

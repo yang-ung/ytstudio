@@ -120,7 +120,7 @@ async function renderSamples() {
         <div class="sample-grid">${g.items.map(it => `
           <figure class="sample">
             <figcaption><b>${esc(it.label)}</b>${it.note ? `<small>${esc(it.note)}</small>` : ''}</figcaption>
-            <video controls playsinline preload="metadata" src="${esc(it.url)}"></video>
+            <video controls playsinline preload="metadata" src="${esc(it.url)}"${it.poster ? ` poster="${esc(it.poster)}"` : ''}></video>
           </figure>`).join('')}</div>
       </div>`).join('') || '<div class="muted">아직 샘플이 없습니다.</div>'}`;
   // 한쪽을 재생하면 다른 쪽은 멈춘다(소리가 겹치지 않게)
