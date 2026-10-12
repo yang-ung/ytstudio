@@ -22,6 +22,7 @@ async function api(path, opts = {}) {
     headers: opts.body && !(opts.body instanceof Blob) ? { 'Content-Type': 'application/json' } : opts.headers,
     body: opts.body && !(opts.body instanceof Blob) ? JSON.stringify(opts.body) : opts.body,
   });
+  if (res.status === 401) { location.href = '/login.html'; throw new Error('로그인이 필요합니다.'); }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || `요청 실패(${res.status})`);
   return data;
@@ -311,6 +312,7 @@ document.addEventListener('click', async e => {
   if (!el) return;
   try {
     if (el.id === 'new-btn') return renderNew();
+    if (el.id === 'logout') { await api('/logout', { method: 'POST' }); location.href = '/login.html'; return; }
     if (el.matches('li[data-id]')) {
       if (state.dirty && !confirm('저장하지 않은 수정이 있습니다. 이동할까요?')) return;
       return openProject(Number(el.dataset.id));

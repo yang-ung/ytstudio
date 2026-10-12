@@ -9,6 +9,10 @@ import { getLLM } from './providers/llm.mjs';
 import { hasCodexLogin } from './providers/codex-auth.mjs';
 import { imageProvider } from './providers/image.mjs';
 import { getTTS } from './providers/tts.mjs';
+import { COOKIE, allowLoginAttempt, authEnabled, checkPassword, clearLoginAttempts, cookieValue, issueSession, validSession } from './lib/auth.mjs';
+
+const PUBLIC_ORIGIN = process.env.YTS_PUBLIC_ORIGIN || '';
+const PUBLIC_FILES = new Set(['/login.html', '/style.css']);
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.mp4': 'video/mp4', '.wav': 'audio/wav', '.json': 'application/json' };
@@ -172,10 +176,37 @@ function serveMedia(req, res, url) {
   return serveFile(res, file);
 }
 
+async function login(req, res) {
+  if (!authEnabled()) throw new HttpError(400, '비밀번호가 설정되지 않았습니다.');
+  const ip = String(req.headers['cf-connecting-ip'] || req.socket.remoteAddress || '');
+  if (!allowLoginAttempt(ip)) throw new HttpError(429, '시도가 너무 많습니다. 15분 뒤 다시 시도하세요.');
+  const { password } = await readJson(req);
+  if (!checkPassword(password || '')) throw new HttpError(401, '비밀번호가 맞지 않습니다.');
+  clearLoginAttempts(ip);
+  const { token, maxAge } = issueSession();
+  res.setHeader('Set-Cookie', `${COOKIE}=${token}; Path=/; Max-Age=${maxAge}; HttpOnly; SameSite=Lax${PUBLIC_ORIGIN.startsWith('https') ? '; Secure' : ''}`);
+  return send(res, 200, { ok: true });
+}
+
 export function createApp() {
   return createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'same-origin');
     try {
+      // 공개 주소로 열 때는 다른 사이트에서 보낸 쓰기 요청을 막는다.
+      if (PUBLIC_ORIGIN && !['GET', 'HEAD'].includes(req.method) && req.headers.origin !== PUBLIC_ORIGIN) throw new HttpError(403, '허용되지 않은 요청입니다.');
+      if (url.pathname === '/api/login' && req.method === 'POST') return await login(req, res);
+      if (url.pathname === '/api/logout' && req.method === 'POST') {
+        res.setHeader('Set-Cookie', `${COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax${PUBLIC_ORIGIN.startsWith('https') ? '; Secure' : ''}`);
+        return send(res, 200, { ok: true });
+      }
+      if (authEnabled() && !validSession(cookieValue(req)) && !PUBLIC_FILES.has(url.pathname)) {
+        if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/media/')) throw new HttpError(401, '로그인이 필요합니다.');
+        res.writeHead(302, { Location: '/login.html' });
+        return res.end();
+      }
       if (url.pathname.startsWith('/api/')) return await api(req, res, url);
       if (url.pathname.startsWith('/media/')) return serveMedia(req, res, url);
       const rel = url.pathname === '/' ? 'index.html' : normalize(url.pathname).replace(/^[/\\]+/, '');
@@ -190,6 +221,10 @@ export function createApp() {
 }
 
 if (import.meta.main) {
+  if (PUBLIC_ORIGIN && !authEnabled()) {
+    console.error('공개 주소(YTS_PUBLIC_ORIGIN)로 열려면 먼저 비밀번호를 설정하세요: node scripts/set-password.mjs');
+    process.exit(1);
+  }
   const port = Number(process.env.PORT || 5310);
   const host = process.env.HOST || '127.0.0.1';
   createApp().listen(port, host, () => console.log(`ytStudio: http://${host}:${port}`));

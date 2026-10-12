@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ytStudio 로그인</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+  .login { max-width: 340px; margin: 18vh auto 0; padding: 24px 20px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
+  .login h1 { font-size: 18px; margin: 0 0 4px; }
+  .login button { margin-top: 14px; }
+  #err { color: var(--accent); min-height: 20px; margin-top: 8px; font-size: 13px; }
+</style>
+</head>
+<body>
+<form class="login" id="form">
+  <h1>ytStudio</h1>
+  <div class="muted">개인용 작업실입니다.</div>
+  <label for="pw">비밀번호</label>
+  <input id="pw" type="password" autocomplete="current-password" required autofocus>
+  <button class="primary wide" type="submit">들어가기</button>
+  <div id="err" role="alert"></div>
+</form>
+<script>
+document.getElementById('form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const res = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: document.getElementById('pw').value }) });
+  if (res.ok) { location.href = '/'; return; }
+  const data = await res.json().catch(() => ({}));
+  document.getElementById('err').textContent = data.error || '로그인하지 못했습니다.';
+});
+</script>
+</body>
+</html>
