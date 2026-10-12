@@ -50,7 +50,9 @@ export function mockGenerate({ task, context }) {
         const shots = Math.max(1, Math.round(s.sec / rules.shotEverySec));
         return {
           i, narration: text, overlayText: s.role === 'hook' ? topic.slice(0, 12) : `${s.role} ${s.index}`,
-          shots: Array.from({ length: shots }, (_, k) => ({ kind: k % 2 ? 'card' : 'image', prompt: `${topic} 장면 ${i}-${k}`, camera: '천천히 다가감', text: `${s.index}` })),
+          shots: Array.from({ length: shots }, (_, k) => (k % 3 === 1
+            ? { kind: 'motion', layout: 'number', data: { value: String(10 + i), unit: '%', label: `${topic} 핵심 숫자` }, prompt: '', camera: '', text: '' }
+            : { kind: k % 3 ? 'card' : 'image', prompt: `${topic} 장면 ${i}-${k}`, camera: '천천히 다가감', text: `${s.index}` })),
         };
       }),
     };
@@ -67,6 +69,11 @@ export function mockGenerate({ task, context }) {
         return { i, narration: `${scenes[i].narration.replace(/[.?!]$/, '')}, 숫자로 보면 3배 차이예요.`, overlayText: scenes[i].overlayText, shots: scenes[i].shots };
       }),
     };
+  }
+  if (task === 'topics') {
+    const { trends, videos, templates } = context;
+    const base = [...trends.map(t => t.title), ...videos.map(v => v.title)].slice(0, 6);
+    return { topics: (base.length ? base : ['꿀', '잠', '커피']).map((b, i) => ({ topic: `${b}, 사람들이 모르는 사실`, templateId: templates[i % templates.length], hook: `${b}에 대해 대부분은 반대로 알고 있어요.`, whyNow: `지금 '${b}' 검색이 늘었다`, basedOn: b, notes: '숫자 위주로' })) };
   }
   if (task === 'package') {
     const { title, count } = context;

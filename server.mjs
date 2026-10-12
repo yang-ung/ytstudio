@@ -9,6 +9,7 @@ import { getLLM } from './providers/llm.mjs';
 import { hasCodexLogin } from './providers/codex-auth.mjs';
 import { imageProvider } from './providers/image.mjs';
 import { getTTS } from './providers/tts.mjs';
+import { YT_CATEGORIES, googleTrends, suggestTopics, youtubePopular } from './lib/trends.mjs';
 import { COOKIE, allowLoginAttempt, authEnabled, checkInvite, checkPassword, clearLoginAttempts, cookieValue, issueSession, validSession } from './lib/auth.mjs';
 
 const PUBLIC_ORIGIN = process.env.YTS_PUBLIC_ORIGIN || '';
@@ -44,7 +45,7 @@ function view(p) {
   if (!p) return p;
   const scenes = (p.data.scenes || []).map(s => ({
     ...s,
-    shots: (s.shots || []).map(sh => ({ ...sh, visual: sh.visual && { kind: sh.visual.kind, warnings: sh.visual.warnings || [], url: mediaUrl(p.id, sh.visual.assetPath) } })),
+    shots: (s.shots || []).map(sh => ({ ...sh, visual: sh.visual && { kind: sh.visual.kind, warnings: sh.visual.warnings || [], url: mediaUrl(p.id, sh.visual.posterPath || sh.visual.assetPath), clipUrl: sh.visual.kind === 'motion' ? mediaUrl(p.id, sh.visual.assetPath) : null } })),
     voice: s.voice && { durationSec: s.voice.durationSec, cues: s.voice.cues, url: mediaUrl(p.id, s.voice.audioPath) },
     visual: s.visual && { kind: s.visual.kind, locked: Boolean(s.visual.locked), warnings: s.visual.warnings || [], url: mediaUrl(p.id, s.visual.assetPath) },
   }));
@@ -70,6 +71,22 @@ async function api(req, res, url) {
     return send(res, 200, { llm: llm.name, model: llm.model, codexLogin: hasCodexLogin(), image: imageProvider() ? 'openai(ChatGPT 로그인)' : '없음(카드로 대체)', tts: getTTS().name, voices, steps: STEPS, stepLabels: STEP_LABELS });
   }
   if (m === 'GET' && parts[0] === 'templates') return send(res, 200, [...loadTemplates().values()].map(templateSummary));
+  if (m === 'GET' && parts[0] === 'trends') {
+    const [google, youtube] = await Promise.allSettled([googleTrends(url.searchParams.get('geo') || 'KR'), youtubePopular({ categoryId: url.searchParams.get('category') || '' })]);
+    return send(res, 200, {
+      google: google.status === 'fulfilled' ? { items: google.value } : { items: [], error: google.reason.message },
+      youtube: youtube.status === 'fulfilled' ? youtube.value : { enabled: true, items: [], error: youtube.reason.message },
+      categories: YT_CATEGORIES,
+    });
+  }
+  if (m === 'POST' && parts[0] === 'topics') {
+    const b = await readJson(req);
+    const format = b.format === 'long' ? 'long' : 'short';
+    const trends = (Array.isArray(b.trends) ? b.trends : []).slice(0, 15).map(t => ({ title: String(t.title || '').slice(0, 80), traffic: String(t.traffic || '').slice(0, 20), news: (Array.isArray(t.news) ? t.news : []).slice(0, 3).map(n => ({ title: String(n.title || '').slice(0, 120) })) }));
+    const videos = (Array.isArray(b.videos) ? b.videos : []).slice(0, 15).map(v => ({ title: String(v.title || '').slice(0, 120), channel: String(v.channel || '').slice(0, 60), views: Number(v.views) || 0 }));
+    try { return send(res, 200, await suggestTopics({ templateId: String(b.templateId || ''), format, focus: String(b.focus || '').slice(0, 200), trends, videos })); }
+    catch (e) { throw new HttpError(400, e.message); }
+  }
   if (parts[0] !== 'projects') throw new HttpError(404, '없는 주소입니다.');
   if (parts.length === 1) {
     if (m === 'GET') return send(res, 200, listProjects().map(p => ({ id: p.id, title: p.data.title || p.topic, topic: p.topic, templateId: p.templateId, format: p.format, status: p.status, step: p.step, updatedAt: p.updatedAt, running: isRunning(p.id) })));
@@ -142,7 +159,7 @@ async function api(req, res, url) {
       const file = join(projectDir(p.id, 'visual'), `${s.id}-upload-${Date.now()}${ext}`);
       writeFileSync(file, await readBody(req, MAX_UPLOAD));
       s.visual = { kind: 'upload', assetPath: file, locked: true, warnings: [] };
-      for (const sh of s.shots || []) if (sh.kind !== 'card') sh.visual = { kind: 'upload', assetPath: file, warnings: [] };
+      for (const sh of s.shots || []) if (sh.kind === 'image') sh.visual = { kind: 'upload', assetPath: file, warnings: [] };
       delete p.data.render;
       return send(res, 200, view(saveProject(p)));
     }

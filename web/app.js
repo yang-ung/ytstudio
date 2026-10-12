@@ -11,10 +11,11 @@ const DEVICE_LABELS = {
   hook: '훅', 'open-loop': '열린 고리', payoff: '보상', 'pattern-interrupt': '전환', stakes: '판돈', specificity: '구체성',
   contrast: '대비', preview: '미리보기', rehook: '리훅', cliffhanger: '끊기', 'loop-ending': '루프 엔딩', cta: '행동 요청',
 };
+const MOTION_LABELS = { title: '제목', number: '숫자', list: '목록', compare: '비교', bar: '그래프', rank: '순위', quote: '인용', timeline: '연표' };
 const SCORE_LABELS = { hook: '훅', curiosity: '궁금증', specificity: '구체성', pacing: '속도·전환', payoff: '보상', spoken: '입말', accuracy: '사실 신중' };
 const STATUS_LABELS = { idle: '대기', running: '작업 중', error: '오류', done: '완료' };
 
-const state = { status: null, templates: [], projects: [], current: null, view: 'new', draft: { templateId: null, format: 'short' }, poll: null, dirty: false };
+const state = { discover: { data: null, selected: new Set(), suggestions: [], loading: false, suggesting: false, format: 'short', templateId: '', focus: '', category: '' }, status: null, templates: [], projects: [], current: null, view: 'new', draft: { templateId: null, format: 'short' }, poll: null, dirty: false };
 
 async function api(path, opts = {}) {
   const res = await fetch(`/api${path}`, {
@@ -100,6 +101,93 @@ async function createProject(through) {
     await loadProjects();
     openProject(p.id);
   } catch (e) { toast(e.message); }
+}
+
+/* ---------- 주제 찾기 ---------- */
+const fmtViews = n => (n >= 1e8 ? `${(n / 1e8).toFixed(1)}억` : n >= 1e4 ? `${Math.round(n / 1e4)}만` : `${n}`);
+const ago = iso => { if (!iso) return ''; const h = Math.round((Date.now() - new Date(iso)) / 3600e3); return h < 1 ? '방금' : h < 24 ? `${h}시간 전` : `${Math.round(h / 24)}일 전`; };
+
+async function renderDiscover(refresh = false) {
+  state.view = 'discover';
+  state.current = null;
+  renderList();
+  const d = state.discover;
+  if (!d.data || refresh) {
+    d.loading = true; drawDiscover();
+    try { d.data = await api(`/trends${d.category ? `?category=${d.category}` : ''}`); } catch (e) { d.data = { google: { items: [], error: e.message }, youtube: { enabled: false, items: [] }, categories: {} }; }
+    d.loading = false;
+  }
+  drawDiscover();
+}
+
+function drawDiscover() {
+  if (state.view !== 'discover') return;
+  const d = state.discover, data = d.data;
+  const g = data?.google || { items: [] }, y = data?.youtube || { enabled: false, items: [] };
+  $('#main').innerHTML = `
+    <h2>주제 찾기</h2>
+    <div class="sub">지금 뜨는 검색어와 인기 영상에서 만들 만한 주제를 추천받습니다. 고르지 않으면 상위 트렌드 전체를 봅니다.</div>
+    <div class="form" style="margin-top:0">
+      <div class="row">
+        <div class="seg">${['short', 'long'].map(f => `<button data-dformat="${f}" class="${d.format === f ? 'sel' : ''}">${f === 'short' ? '숏폼' : '롱폼'}</button>`).join('')}</div>
+        <select id="d-template" style="width:auto"><option value="">템플릿 자동</option>${state.templates.map(t => `<option value="${t.id}" ${d.templateId === t.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select>
+        <input id="d-focus" placeholder="채널 방향 (예: 생활 과학, 재테크)" value="${esc(d.focus)}" style="flex:1;min-width:200px">
+        <button id="suggest" class="primary" ${d.suggesting ? 'disabled' : ''}>${d.suggesting ? '추천 중…' : `주제 추천받기${d.selected.size ? ` (${d.selected.size}개 선택)` : ''}`}</button>
+      </div>
+    </div>
+    ${d.suggestions.length ? `<div class="section"><h3>추천 주제</h3><div class="angles">${d.suggestions.map((x, i) => `
+      <div class="angle">
+        <div class="row" style="justify-content:space-between"><span class="badge">${esc(templateName(x.templateId))} · ${x.format === 'long' ? '롱폼' : '숏폼'}</span><button class="small primary" data-use="${i}">이걸로 만들기</button></div>
+        <b>${esc(x.topic)}</b>
+        <div class="hookline" style="font-weight:400">“${esc(x.hook)}”</div>
+        <small>지금 만들 이유: ${esc(x.whyNow)}</small>
+        ${x.basedOn ? `<small class="muted">근거: ${esc(x.basedOn)}</small>` : ''}
+      </div>`).join('')}</div></div>` : ''}
+    <div class="discover">
+      <div class="section"><h3>Google 검색 트렌드 (한국) <button class="small" id="d-refresh">새로고침</button></h3>
+        ${d.loading ? '<div class="muted">불러오는 중…</div>' : g.error ? `<div class="alert">${esc(g.error)}</div>` : ''}
+        <ul class="trend-list">${g.items.map((t, i) => `
+          <li class="${d.selected.has(`g${i}`) ? 'sel' : ''}" data-pick="g${i}">
+            <div class="row" style="justify-content:space-between"><b>${esc(t.title)}</b><span class="badge">${esc(t.traffic || '')}</span></div>
+            ${t.news[0] ? `<a href="${esc(t.news[0].url)}" target="_blank" rel="noopener noreferrer" class="muted">${esc(t.news[0].title)} · ${esc(t.news[0].source)}</a>` : ''}
+            <small class="muted">${ago(t.publishedAt)}</small>
+          </li>`).join('')}</ul>
+      </div>
+      <div class="section"><h3>YouTube 인기 동영상 ${y.enabled ? `<select id="d-category" style="width:auto">${Object.entries(data?.categories || {}).map(([k, v]) => `<option value="${k}" ${String(d.category) === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>` : ''}</h3>
+        ${!y.enabled ? '<div class="note">YouTube 인기 동영상을 보려면 YouTube Data API 키가 필요합니다. 키를 서버에 설정하면 여기에 조회수와 함께 나옵니다.</div>' : y.error ? `<div class="alert">${esc(y.error)}</div>` : ''}
+        <div class="yt-grid">${y.items.map((v, i) => `
+          <div class="yt ${d.selected.has(`y${i}`) ? 'sel' : ''}" data-pick="y${i}">
+            <img src="${esc(v.thumbnail)}" alt="" loading="lazy">
+            <b>${esc(v.title)}</b>
+            <small class="muted">${esc(v.channel)} · 조회 ${fmtViews(v.views)} · ${ago(v.publishedAt)}${v.durationSec && v.durationSec <= 60 ? ' · 쇼츠' : ''}</small>
+            <a href="${esc(v.url)}" target="_blank" rel="noopener noreferrer" class="small muted">열기</a>
+          </div>`).join('')}</div>
+      </div>
+    </div>`;
+  $('#d-focus')?.addEventListener('input', e => { d.focus = e.target.value; });
+  $('#d-template')?.addEventListener('change', e => { d.templateId = e.target.value; });
+  $('#d-category')?.addEventListener('change', e => { d.category = e.target.value; renderDiscover(true); });
+}
+
+async function suggest() {
+  const d = state.discover, data = d.data || {};
+  const g = data.google?.items || [], y = data.youtube?.items || [];
+  const pickedG = [...d.selected].filter(k => k[0] === 'g').map(k => g[+k.slice(1)]).filter(Boolean);
+  const pickedY = [...d.selected].filter(k => k[0] === 'y').map(k => y[+k.slice(1)]).filter(Boolean);
+  const none = !pickedG.length && !pickedY.length;
+  d.suggesting = true; drawDiscover();
+  try {
+    d.suggestions = await api('/topics', { method: 'POST', body: { format: d.format, templateId: d.templateId, focus: d.focus, trends: none ? g.slice(0, 12) : pickedG, videos: none ? y.slice(0, 10) : pickedY } });
+  } catch (e) { toast(e.message); }
+  d.suggesting = false; drawDiscover();
+}
+
+function useSuggestion(i) {
+  const x = state.discover.suggestions[i];
+  const trend = (state.discover.data?.google?.items || []).find(t => x.basedOn && (x.basedOn.includes(t.title) || t.title.includes(x.basedOn)));
+  const source = trend?.news?.length ? trend.news.map(n => `- ${n.title} (${n.source}) ${n.url}`).join('\n') : '';
+  state.draft = { templateId: x.templateId, format: x.format, topic: x.topic, notes: [x.notes, x.hook ? `훅 아이디어: ${x.hook}` : ''].filter(Boolean).join(' / '), source };
+  renderNew();
 }
 
 /* ---------- 프로젝트 ---------- */
@@ -247,8 +335,8 @@ function sceneHtml(p, s, busy) {
       </div>
       ${s.shots?.length ? `<div class="shots">${s.shots.map(sh => `
         <div class="shot ${sh.frames === 0 ? 'unused' : ''}" title="${esc([sh.prompt, sh.camera].filter(Boolean).join(' · '))}">
-          ${sh.visual?.url ? `<img src="${esc(sh.visual.url)}" alt="">` : '<div class="ph"></div>'}
-          <small>${sh.kind === 'card' ? `카드 ${esc(sh.text)}` : '그림'}${sh.durationSec ? ` · ${sh.durationSec.toFixed(1)}초` : ''}</small>
+          ${sh.visual?.clipUrl ? `<video src="${esc(sh.visual.clipUrl)}" poster="${esc(sh.visual.url)}" muted loop playsinline preload="none" onmouseenter="this.play()" onmouseleave="this.pause()"></video>` : sh.visual?.url ? `<img src="${esc(sh.visual.url)}" alt="">` : '<div class="ph"></div>'}
+          <small>${sh.kind === 'card' ? `카드 ${esc(sh.text)}` : sh.kind === 'motion' ? `모션 ${esc(MOTION_LABELS[sh.layout] || sh.layout || '')}` : '그림'}${sh.durationSec ? ` · ${sh.durationSec.toFixed(1)}초` : ''}</small>
         </div>`).join('')}</div>` : ''}
       <div class="row" style="margin-top:6px">
         ${s.voice?.url ? `<audio controls preload="none" src="${esc(s.voice.url)}"></audio>` : ''}
@@ -308,10 +396,22 @@ function pickFile() {
 
 /* ---------- 이벤트 ---------- */
 document.addEventListener('click', async e => {
+  if (e.target.closest('a')) return;
+  const pick = e.target.closest('[data-pick]');
+  if (pick && !e.target.closest('button')) {
+    const set = state.discover.selected;
+    set.has(pick.dataset.pick) ? set.delete(pick.dataset.pick) : set.add(pick.dataset.pick);
+    return drawDiscover();
+  }
   const el = e.target.closest('button, li[data-id]');
   if (!el) return;
   try {
     if (el.id === 'new-btn') return renderNew();
+    if (el.id === 'discover-btn') return renderDiscover();
+    if (el.id === 'd-refresh') return renderDiscover(true);
+    if (el.id === 'suggest') return suggest();
+    if (el.dataset.dformat) { state.discover.format = el.dataset.dformat; return drawDiscover(); }
+    if (el.dataset.use !== undefined) return useSuggestion(Number(el.dataset.use));
     if (el.id === 'logout') { await api('/logout', { method: 'POST' }); location.href = '/login.html'; return; }
     if (el.matches('li[data-id]')) {
       if (state.dirty && !confirm('저장하지 않은 수정이 있습니다. 이동할까요?')) return;

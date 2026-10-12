@@ -150,3 +150,16 @@ test('ChatGPT 로그인 토큰이 유효하면 네트워크 없이 그대로 쓴
   assert.deepEqual(await codexCredentials(), { accessToken: token, accountId: 'acc' });
   delete process.env.YTS_CODEX_AUTH_PATH;
 });
+
+test('모션그래픽: 레이아웃 데이터 검증과 HTML 생성(텍스트는 이스케이프)', async () => {
+  const { normalizeMotion, motionHtml } = await import('../lib/motion.mjs');
+  assert.equal(normalizeMotion('nope', {}), null);
+  assert.equal(normalizeMotion('bar', { items: [{ label: 'a', value: 1 }] }), null, '막대는 2개 이상');
+  assert.deepEqual(normalizeMotion('bar', { items: [{ label: '꿀', value: '17%' }, { label: '우유', value: 87 }] }).items.map(x => x.value), [17, 87]);
+  assert.equal(normalizeMotion('list', { items: ['a', 'b', 'c', 'd', 'e', 'f'] }).items.length, 5);
+  const html = motionHtml({ layout: 'title', data: normalizeMotion('title', { text: '<script>x</script> 안녕' }) }, { width: 540, height: 960, durationSec: 3 });
+  assert.ok(!html.includes('<script>x'));
+  assert.match(html, /&lt;script&gt;/);
+  const num = motionHtml({ layout: 'number', data: normalizeMotion('number', { value: '1,200', unit: '원' }) }, { width: 540, height: 960, durationSec: 3 });
+  assert.match(num, /--n:1200/);
+});

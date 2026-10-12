@@ -89,7 +89,7 @@ test('그림 올리기는 장면을 잠그고, 다른 프로젝트 파일 경로
   assert.equal(up.status, 200);
   assert.equal(up.body.data.scenes[1].visual.kind, 'upload');
   assert.equal(up.body.data.scenes[1].visual.locked, true);
-  assert.ok(up.body.data.scenes[1].shots.filter(sh => sh.kind !== 'card').every(sh => sh.visual.kind === 'upload'));
+  assert.ok(up.body.data.scenes[1].shots.filter(sh => sh.kind === 'image').every(sh => sh.visual.kind === 'upload'));
   assert.equal((await call(`/api/projects/${p.id}/scenes/s2/upload`, { method: 'POST', body: 'x', headers: { 'Content-Type': 'text/plain' } })).status, 415);
   const escape = await fetch(`${base}/media/${p.id}/..%2F..%2Fytstudio.db`);
   assert.equal(escape.status, 403);
@@ -119,4 +119,31 @@ test('롱폼 한 편: 장 구조, 샷 단위 렌더, 설명란 챕터', async ()
   assert.ok(Math.abs(video.durationSec - total) < 0.3, `${video.durationSec} vs ${total}`);
   assert.ok(p.data.package.chapters.length >= 4, p.data.package.chapters.join('|'));
   assert.match(p.data.package.description, /^0:00 시작$/m);
+});
+
+test('주제 찾기: Google 트렌드를 읽고, 고른 트렌드로 주제를 추천한다', async () => {
+  const { createServer } = await import('node:http');
+  const rss = `<?xml version="1.0"?><rss><channel>
+    <item><title>꿀 보관법</title><ht:approx_traffic>2,000+</ht:approx_traffic><pubDate>Sun, 11 Oct 2026 19:00:00 -0700</pubDate>
+      <ht:news_item><ht:news_item_title>꿀이 굳는 이유 &amp; 해결</ht:news_item_title><ht:news_item_url>https://news.example/1</ht:news_item_url><ht:news_item_source>예시일보</ht:news_item_source></ht:news_item>
+      <ht:news_item><ht:news_item_title>나쁜 링크</ht:news_item_title><ht:news_item_url>javascript:alert(1)</ht:news_item_url></ht:news_item></item>
+    <item><title><![CDATA[금리 동결]]></title><ht:approx_traffic>500+</ht:approx_traffic></item>
+  </channel></rss>`;
+  const feed = createServer((req, res) => { res.writeHead(200, { 'Content-Type': 'application/rss+xml' }); res.end(rss); });
+  await new Promise(r => feed.listen(0, '127.0.0.1', r));
+  process.env.YTS_TRENDS_RSS_URL = `http://127.0.0.1:${feed.address().port}/rss`;
+  const { clearTrendCache } = await import('../lib/trends.mjs');
+  clearTrendCache();
+  try {
+    const t = (await call('/api/trends')).body;
+    assert.deepEqual(t.google.items.map(x => x.title), ['꿀 보관법', '금리 동결']);
+    assert.equal(t.google.items[0].traffic, '2,000+');
+    assert.deepEqual(t.google.items[0].news.map(n => n.title), ['꿀이 굳는 이유 & 해결'], 'http(s)가 아닌 링크는 버린다');
+    assert.equal(t.youtube.enabled, false);
+    const topics = await call('/api/topics', { method: 'POST', body: { format: 'long', templateId: 'info-explainer', trends: [t.google.items[0]] } });
+    assert.equal(topics.status, 200);
+    assert.ok(topics.body.length >= 1);
+    assert.ok(topics.body.every(x => x.templateId === 'info-explainer' && x.format === 'long'));
+    assert.equal((await call('/api/topics', { method: 'POST', body: { templateId: 'nope' } })).status, 400);
+  } finally { feed.close(); delete process.env.YTS_TRENDS_RSS_URL; clearTrendCache(); }
 });
