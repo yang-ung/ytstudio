@@ -5,7 +5,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { loadTemplates, expandStructure, visualFor, validateTemplate } from '../lib/templates.mjs';
 import { splitSentences, splitCaptionChunks, timeChunks } from '../lib/captions.mjs';
-import { buildScriptRequest, normalizeScript, generateScript } from '../lib/script.mjs';
+import { planAngles, planBeats, writeAndReview, chunkSlots } from '../lib/script.mjs';
+import { checkScript, retentionRules } from '../lib/retention.mjs';
+import { timeShots, FPS } from '../lib/voice.mjs';
+import { chapterList } from '../lib/package.mjs';
 import { buildAss, escapeAss } from '../lib/ass.mjs';
 import { extractJson } from '../providers/llm.mjs';
 
@@ -48,16 +51,72 @@ test('문장과 자막 조각을 나누고 시간을 글자 비율로 배분한�
   assert.ok(Math.abs(cues.at(-1).end - 4) < 0.01);
 });
 
-test('대본 요청은 템플릿 구조를 그대로 지시하고, 결과 수가 다르면 거부한다', async () => {
-  const t = loadTemplates().get('list-topn');
-  const req = buildScriptRequest(t, 'short', { topic: '여행지' });
-  assert.match(req.prompt, /role=item \(5\/5\)/);
-  assert.match(req.instructions, /총 7개/);
-  assert.throws(() => normalizeScript({ scenes: [{}] }, req.slots), /장면 수/);
-  const ok = normalizeScript({ title: 'T', scenes: req.slots.map(() => ({ role: 'wrong', narration: ' 안녕 ' })) }, req.slots);
-  assert.equal(ok.scenes[1].role, 'item');
-  assert.equal(ok.scenes[1].narration, '안녕');
-  await assert.rejects(generateScript(loadTemplates().get('news-brief'), { format: 'short', topic: 'x', source: '' }), /자료/);
+test('롱폼은 장 단위로 펼쳐지고 약 10분 분량이다', () => {
+  const all = loadTemplates();
+  for (const t of all.values()) {
+    const slots = expandStructure(t, 'long');
+    const sec = slots.reduce((a, s) => a + s.sec, 0);
+    assert.ok(sec >= 480 && sec <= 720, `${t.id} ${sec}s`);
+    assert.ok(slots.some(s => s.chapter), t.id);
+  }
+  const quiz = expandStructure(all.get('quiz'), 'long');
+  assert.deepEqual(quiz.slice(1, 5).map(s => `${s.chapter}:${s.role}${s.index}`), ['1:rehook1', '1:question1', '1:answer1', '1:question2']);
+  const chunks = chunkSlots(expandStructure(all.get('info-explainer'), 'long'));
+  assert.equal(chunks.length, 5);
+  assert.deepEqual(chunks[0].slice(0, 2), [0, 1]); // 훅·미리보기는 첫 장과 함께 쓴다
+  assert.equal(chunks.at(-1).at(-1), 28); // 정리·마무리는 마지막 장과 함께
+});
+
+test('자동 검사: 인사로 시작, 안 닫힌 고리, 중간의 끝 신호, 루프 엔딩 누락', () => {
+  const t = loadTemplates().get('info-explainer');
+  const scene = (id, role, narration, beat = {}, extra = {}) => ({ id, role, narration, shots: [{}, {}], beat: { device: [], opens: [], closes: [], ...beat }, ...extra });
+  const short = [scene('s1', 'hook', '안녕하세요, 오늘은 꿀 이야기예요.', { opens: ['L1'] }), scene('s2', 'point', '꿀은 물이 적어요.'), scene('s3', 'cta', '저장해 두세요.')];
+  const codes = checkScript(short, t, 'short').map(c => c.code);
+  assert.ok(codes.includes('hook-greeting'));
+  assert.ok(codes.includes('loop-unclosed'));
+  assert.ok(codes.includes('no-loop-ending'));
+  const long = [scene('s1', 'hook', '3천 년 된 꿀을 먹을 수 있어요.', { device: ['hook'] }), scene('s2', 'body', '정리하자면 꿀은 물이 적어요.', {}, { chapter: 1 })];
+  const longCodes = checkScript(long, t, 'long').map(c => c.code);
+  assert.ok(longCodes.includes('early-end-signal'));
+  assert.ok(longCodes.includes('weak-rehook'));
+  assert.ok(longCodes.includes('no-preview'));
+  assert.equal(retentionRules(t, 'long').shotEverySec, 7);
+});
+
+test('샷 경계는 자막 시작에 맞추고 프레임 합이 음성 길이와 같다', () => {
+  const scene = { shots: [{}, {}, {}, {}], voice: { durationSec: 6, cues: [{ start: 0, end: 1.9 }, { start: 1.9, end: 4.1 }, { start: 4.1, end: 6 }] } };
+  timeShots(scene);
+  const frames = scene.shots.map(s => s.frames);
+  assert.equal(frames.reduce((a, b) => a + b, 0), 6 * FPS);
+  assert.ok(frames.filter(f => f > 0).every(f => f >= FPS * 0.8));
+  assert.equal(scene.shots[1].startSec, 1.9); // 1.5초 대신 가까운 자막 시작(1.9초)에 맞춤
+  const tiny = { shots: [{}, {}, {}], voice: { durationSec: 1, cues: [] } };
+  timeShots(tiny);
+  assert.deepEqual(tiny.shots.map(s => s.frames), [30, 0, 0]); // 너무 짧으면 샷 하나만 쓴다
+});
+
+test('유튜브 챕터는 0:00부터, 3개 이상, 10초 이상일 때만', () => {
+  const sc = (chapter, sec, title) => ({ chapter, voice: { durationSec: sec }, beat: { chapterTitle: title } });
+  assert.deepEqual(chapterList([sc(undefined, 30), sc(1, 40, '왜 안 썩나'), sc(1, 30), sc(2, 70, '언제 상하나')]), ['0:00 시작', '0:30 왜 안 썩나', '1:40 언제 상하나']);
+  assert.deepEqual(chapterList([sc(1, 5, 'a'), sc(2, 5, 'b'), sc(3, 5, 'c')]), []);
+});
+
+test('대본 엔진: 각도 → 설계 → 대본 → 검수·고쳐 쓰기 (오프라인 예시)', async () => {
+  process.env.YTS_LLM = 'mock';
+  const t = loadTemplates().get('info-explainer');
+  const project = { format: 'long', topic: '꿀', source: '', notes: '' };
+  const angles = await planAngles(t, project);
+  assert.equal(angles.angles.length, 5);
+  const beats = await planBeats(t, project, angles.angles[angles.chosen]);
+  assert.equal(beats.beats.length, 29);
+  const { scenes, review } = await writeAndReview(t, project, { ...angles, ...beats });
+  assert.equal(scenes.length, 29);
+  assert.ok(scenes.every(s => s.shots.length >= 1 && s.beat));
+  assert.equal(scenes[3].chapter, 1);
+  assert.match(scenes[0].narration, /3배/, '편집자 지적을 받은 첫 장면을 고쳐 썼다');
+  assert.equal(review.rounds.length, 1);
+  assert.ok(Object.keys(review.scores).length === 7);
+  await assert.rejects(planAngles(loadTemplates().get('news-brief'), { format: 'short', topic: 'x', source: '' }), /자료/);
 });
 
 test('자막 레이어: 카운트다운은 5부터 1, 퀴즈 라벨은 Q1, 특수문자는 무력화', () => {
@@ -66,6 +125,9 @@ test('자막 레이어: 카운트다운은 5부터 1, 퀴즈 라벨은 Q1, 특�
   const ass = buildAss({ format: 'short', data: { scenes } }, t);
   const counts = [...ass.matchAll(/,Count,,0,0,0,,\{[^}]*\}(\d+)/g)].map(m => m[1]);
   assert.deepEqual(counts, ['5', '4', '3', '2', '1']);
+  const longScenes = expandStructure(t, 'long').map((s, i) => ({ id: `s${i}`, ...s, overlayText: '', visual: { kind: 'ai-image' }, voice: { durationSec: 1, cues: [] } }));
+  const longCounts = [...buildAss({ format: 'long', data: { scenes: longScenes } }, t).matchAll(/,Count,,0,0,0,,\{[^}]*\}(\d+)/g)].map(m => m[1]);
+  assert.deepEqual(longCounts, ['10', '9', '8', '7', '6', '5', '4', '3', '2', '1']);
   const quiz = loadTemplates().get('quiz');
   const qs = expandStructure(quiz, 'short').map((s, i) => ({ id: `s${i}`, ...s, overlayText: '', visual: { kind: 'text-card' }, voice: { durationSec: 1, cues: [] } }));
   assert.match(buildAss({ format: 'short', data: { scenes: qs } }, quiz), /,Label,,0,0,0,,Q1/);

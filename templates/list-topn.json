@@ -5,27 +5,132 @@
   "description": "순위를 하나씩 공개하는 카운트다운형. 끝까지 보게 만드는 구성.",
   "tone": "빠르고 단정한 해요체. 과장·낚시 금지, 순위마다 근거 한 줄.",
   "variants": {
-    "short": { "targetSec": [40, 58], "structure": [
-      { "role": "hook", "sec": 3, "rule": "1위가 궁금해지는 한 문장. 정답은 말하지 않는다." },
-      { "role": "item", "count": 5, "sec": 9, "rule": "5위부터 1위 순서. 이름을 먼저, 이유를 한 문장으로." },
-      { "role": "cta", "sec": 3, "rule": "댓글로 의견을 묻는 짧은 마무리." }
-    ] },
-    "long": { "targetSec": [420, 600], "structure": [
-      { "role": "hook", "sec": 15, "rule": "왜 이 순위가 중요한지와 1위 예고." },
-      { "role": "intro", "sec": 25, "rule": "순위 기준을 설명한다." },
-      { "role": "item", "count": 10, "sec": 45, "rule": "10위부터 1위. 이름, 이유, 구체적 예시 하나." },
-      { "role": "summary", "sec": 20, "rule": "순위를 빠르게 다시 정리." },
-      { "role": "cta", "sec": 8, "rule": "구독과 다음 주제 제안 요청." }
-    ] }
+    "short": {
+      "targetSec": [
+        40,
+        58
+      ],
+      "structure": [
+        {
+          "role": "hook",
+          "sec": 3,
+          "rule": "1위가 궁금해지는 한 문장. 정답은 말하지 않는다."
+        },
+        {
+          "role": "item",
+          "count": 5,
+          "sec": 9,
+          "rule": "5위부터 1위 순서. 이름을 먼저, 이유를 한 문장으로."
+        },
+        {
+          "role": "cta",
+          "sec": 3,
+          "rule": "댓글로 의견을 묻는 짧은 마무리."
+        }
+      ]
+    },
+    "long": {
+      "targetSec": [
+        540,
+        660
+      ],
+      "structure": [
+        {
+          "role": "hook",
+          "sec": 15,
+          "rule": "1위를 예고하되 정답은 숨긴다. 이 순위를 보면 무엇을 얻는지 약속."
+        },
+        {
+          "role": "preview",
+          "sec": 20,
+          "rule": "순위 기준과 중간에 나올 의외의 항목 하나를 미리 흘린다."
+        },
+        {
+          "group": "chapter",
+          "count": 10,
+          "rule": "10위부터 1위까지 한 장에 한 항목.",
+          "scenes": [
+            {
+              "role": "item",
+              "sec": 12,
+              "rule": "순위와 이름을 먼저, 왜 이 자리인지 한 문장."
+            },
+            {
+              "role": "body",
+              "count": 2,
+              "sec": 18,
+              "rule": "구체적 사례·숫자·비교. 다음 순위로 넘어가기 전 작은 고리."
+            }
+          ]
+        },
+        {
+          "role": "summary",
+          "sec": 20,
+          "rule": "10위부터 1위까지 빠르게 다시 훑는다."
+        },
+        {
+          "role": "cta",
+          "sec": 10,
+          "rule": "다음 영상 주제로 이어지는 질문."
+        }
+      ]
+    }
   },
   "visual": {
-    "default": { "kind": "ai-image", "style": "선명한 사진풍, 중앙 피사체, 배경 단순" },
-    "byRole": { "cta": { "kind": "text-card" }, "intro": { "kind": "text-card" }, "summary": { "kind": "text-card" } }
+    "default": {
+      "kind": "ai-image",
+      "style": "선명한 사진풍, 중앙 피사체, 배경 단순"
+    },
+    "byRole": {
+      "cta": {
+        "kind": "text-card"
+      },
+      "intro": {
+        "kind": "text-card"
+      },
+      "summary": {
+        "kind": "text-card"
+      }
+    }
   },
-  "overlays": { "item": ["countdown", "title"], "hook": ["title"] },
-  "captions": { "short": "bold-center", "long": "bottom" },
-  "palette": { "bg": "#101418", "fg": "#ffffff", "accent": "#ffd23f" },
-  "voice": { "voice": "Yuna", "rate": 1.1 },
-  "music": { "mood": "upbeat", "volume": 0.12 },
-  "package": { "titleCount": 5, "thumbnailText": "숫자와 핵심어 8자 이내" }
+  "overlays": {
+    "item": [
+      "countdown",
+      "title"
+    ],
+    "hook": [
+      "title"
+    ],
+    "preview": [
+      "title"
+    ]
+  },
+  "captions": {
+    "short": "bold-center",
+    "long": "bottom"
+  },
+  "palette": {
+    "bg": "#101418",
+    "fg": "#ffffff",
+    "accent": "#ffd23f"
+  },
+  "voice": {
+    "voice": "Yuna",
+    "rate": 1.1
+  },
+  "music": {
+    "mood": "upbeat",
+    "volume": 0.12
+  },
+  "package": {
+    "titleCount": 5,
+    "thumbnailText": "숫자와 핵심어 8자 이내"
+  },
+  "retention": {
+    "hookTypes": [
+      "결과 예고",
+      "의외의 순위",
+      "논쟁 유발"
+    ]
+  }
 }

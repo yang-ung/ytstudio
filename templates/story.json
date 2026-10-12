@@ -5,28 +5,132 @@
   "description": "도입-전개-반전-결말로 끌고 가는 이야기형.",
   "tone": "말하듯 자연스러운 반말 1인칭. 장면이 그려지는 구체적 묘사, 반전은 끝까지 숨긴다.",
   "variants": {
-    "short": { "targetSec": [40, 58], "structure": [
-      { "role": "hook", "sec": 4, "rule": "가장 궁금한 순간을 먼저 던진다." },
-      { "role": "beat", "count": 4, "sec": 10, "rule": "사건이 한 단계씩 커진다." },
-      { "role": "twist", "sec": 8, "rule": "반전 또는 결말." },
-      { "role": "cta", "sec": 3, "rule": "비슷한 경험을 댓글로 묻는다." }
-    ] },
-    "long": { "targetSec": [480, 900], "structure": [
-      { "role": "hook", "sec": 20, "rule": "결말 직전 장면을 먼저 보여 준다." },
-      { "role": "beat", "count": 8, "sec": 70, "rule": "인물, 갈등, 고조를 차례로." },
-      { "role": "twist", "sec": 50, "rule": "반전." },
-      { "role": "outro", "sec": 30, "rule": "여운과 교훈 한 줄." },
-      { "role": "cta", "sec": 8, "rule": "다음 이야기 예고." }
-    ] }
+    "short": {
+      "targetSec": [
+        40,
+        58
+      ],
+      "structure": [
+        {
+          "role": "hook",
+          "sec": 4,
+          "rule": "가장 궁금한 순간을 먼저 던진다."
+        },
+        {
+          "role": "beat",
+          "count": 4,
+          "sec": 10,
+          "rule": "사건이 한 단계씩 커진다."
+        },
+        {
+          "role": "twist",
+          "sec": 8,
+          "rule": "반전 또는 결말."
+        },
+        {
+          "role": "cta",
+          "sec": 3,
+          "rule": "비슷한 경험을 댓글로 묻는다."
+        }
+      ]
+    },
+    "long": {
+      "targetSec": [
+        540,
+        720
+      ],
+      "structure": [
+        {
+          "role": "hook",
+          "sec": 20,
+          "rule": "결말 직전의 가장 긴장된 장면을 먼저 보여 준다."
+        },
+        {
+          "group": "chapter",
+          "count": 6,
+          "rule": "사건이 한 단계씩 커지는 장.",
+          "scenes": [
+            {
+              "role": "rehook",
+              "sec": 8,
+              "rule": "지난 장의 끝을 이어받아 새 질문."
+            },
+            {
+              "role": "beat",
+              "count": 3,
+              "sec": 22,
+              "rule": "구체적 묘사와 대사로 사건을 진행."
+            },
+            {
+              "role": "cliff",
+              "sec": 12,
+              "rule": "다음 장이 궁금해지는 끊기."
+            }
+          ]
+        },
+        {
+          "role": "twist",
+          "sec": 40,
+          "rule": "반전."
+        },
+        {
+          "role": "outro",
+          "sec": 20,
+          "rule": "여운."
+        },
+        {
+          "role": "cta",
+          "sec": 8,
+          "rule": "다음 이야기 예고."
+        }
+      ]
+    }
   },
   "visual": {
-    "default": { "kind": "ai-image", "style": "영화 스틸컷 같은 분위기, 인물 얼굴은 흐리게, 어두운 조명" },
-    "byRole": { "cta": { "kind": "text-card" } }
+    "default": {
+      "kind": "ai-image",
+      "style": "영화 스틸컷 같은 분위기, 인물 얼굴은 흐리게, 어두운 조명"
+    },
+    "byRole": {
+      "cta": {
+        "kind": "text-card"
+      }
+    }
   },
-  "overlays": { "hook": ["title"] },
-  "captions": { "short": "bold-center", "long": "bottom" },
-  "palette": { "bg": "#14101a", "fg": "#ffffff", "accent": "#ff6b6b" },
-  "voice": { "voice": "Yuna", "rate": 1.0 },
-  "music": { "mood": "tense", "volume": 0.1 },
-  "package": { "titleCount": 5, "thumbnailText": "감정 단어 6자 이내" }
+  "overlays": {
+    "hook": [
+      "title"
+    ],
+    "rehook": [
+      "title"
+    ]
+  },
+  "captions": {
+    "short": "bold-center",
+    "long": "bottom"
+  },
+  "palette": {
+    "bg": "#14101a",
+    "fg": "#ffffff",
+    "accent": "#ff6b6b"
+  },
+  "voice": {
+    "voice": "Yuna",
+    "rate": 1
+  },
+  "music": {
+    "mood": "tense",
+    "volume": 0.1
+  },
+  "package": {
+    "titleCount": 5,
+    "thumbnailText": "감정 단어 6자 이내"
+  },
+  "retention": {
+    "hookTypes": [
+      "결말 직전 장면",
+      "충격적인 첫 대사",
+      "이상한 디테일"
+    ]
+  }
 }

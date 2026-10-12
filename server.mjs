@@ -40,6 +40,7 @@ function view(p) {
   if (!p) return p;
   const scenes = (p.data.scenes || []).map(s => ({
     ...s,
+    shots: (s.shots || []).map(sh => ({ ...sh, visual: sh.visual && { kind: sh.visual.kind, warnings: sh.visual.warnings || [], url: mediaUrl(p.id, sh.visual.assetPath) } })),
     voice: s.voice && { durationSec: s.voice.durationSec, cues: s.voice.cues, url: mediaUrl(p.id, s.voice.audioPath) },
     visual: s.visual && { kind: s.visual.kind, locked: Boolean(s.visual.locked), warnings: s.visual.warnings || [], url: mediaUrl(p.id, s.visual.assetPath) },
   }));
@@ -77,7 +78,7 @@ async function api(req, res, url) {
       const topic = String(b.topic || '').trim();
       if (!topic) throw new HttpError(400, '주제를 입력하세요.');
       const p = createProject({ templateId: t.id, format: b.format, topic: topic.slice(0, 200), source: String(b.source || '').slice(0, 20000), notes: String(b.notes || '').slice(0, 2000) });
-      if (b.autoRun !== false) startJob(p.id, b.through === 'script' ? ['script'] : STEPS);
+      if (b.autoRun !== false) startJob(p.id, b.through === 'script' ? ['plan', 'script'] : STEPS);
       return send(res, 201, view(getProject(p.id)));
     }
   }
@@ -95,7 +96,10 @@ async function api(req, res, url) {
         for (const edit of b.scenes) {
           const s = p.data.scenes?.find(x => x.id === edit.id);
           if (!s) throw new HttpError(400, `없는 장면: ${edit.id}`);
-          if (typeof edit.narration === 'string' && edit.narration !== s.narration) { s.narration = edit.narration.trim(); s.voice = null; }
+          if (typeof edit.narration === 'string' && edit.narration !== s.narration) {
+            s.narration = edit.narration.trim(); s.voice = null;
+            for (const sh of s.shots || []) { delete sh.frames; delete sh.startSec; delete sh.durationSec; }
+          }
           if (typeof edit.overlayText === 'string') s.overlayText = edit.overlayText.slice(0, 24);
           if (typeof edit.visualPrompt === 'string') s.visualPrompt = edit.visualPrompt;
         }
@@ -107,9 +111,20 @@ async function api(req, res, url) {
   if (sub === 'run' && m === 'POST') {
     notRunning(p);
     const b = await readJson(req);
-    const steps = Array.isArray(b.steps) ? b.steps : nextSteps(b.from || 'script');
-    if (steps[0] !== 'script' && !p.data.scenes?.length) throw new HttpError(400, '대본부터 만드세요.');
+    const steps = Array.isArray(b.steps) ? b.steps : nextSteps(b.from || 'plan');
+    if (steps[0] === 'script' && !p.data.plan?.beats) throw new HttpError(400, '기획부터 만드세요.');
+    if (!['plan', 'script'].includes(steps[0]) && !p.data.scenes?.length) throw new HttpError(400, '대본부터 만드세요.');
+    if (b.freshAngles) { p.data = { ...p.data, plan: undefined }; saveProject(p); }
     try { startJob(p.id, steps); } catch (e) { throw new HttpError(400, e.message); }
+    return send(res, 202, view(getProject(p.id)));
+  }
+  if (sub === 'angle' && m === 'POST') {
+    notRunning(p);
+    const { index } = await readJson(req);
+    if (!p.data.plan?.angles?.[index]) throw new HttpError(400, '없는 각도입니다.');
+    p.data.plan.chosen = index;
+    saveProject(p);
+    startJob(p.id, ['plan', 'script']);
     return send(res, 202, view(getProject(p.id)));
   }
   if (sub === 'scenes' && parts[3] && m === 'POST') {
@@ -123,6 +138,7 @@ async function api(req, res, url) {
       const file = join(projectDir(p.id, 'visual'), `${s.id}-upload-${Date.now()}${ext}`);
       writeFileSync(file, await readBody(req, MAX_UPLOAD));
       s.visual = { kind: 'upload', assetPath: file, locked: true, warnings: [] };
+      for (const sh of s.shots || []) if (sh.kind !== 'card') sh.visual = { kind: 'upload', assetPath: file, warnings: [] };
       delete p.data.render;
       return send(res, 200, view(saveProject(p)));
     }

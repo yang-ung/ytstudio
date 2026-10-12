@@ -5,27 +5,139 @@
   "description": "궁금증 하나를 정해 짧고 정확하게 풀어 주는 설명형.",
   "tone": "차분하고 명확한 해요체. 숫자와 예시로 설명, 확인 안 된 사실은 단정하지 않는다.",
   "variants": {
-    "short": { "targetSec": [35, 58], "structure": [
-      { "role": "hook", "sec": 4, "rule": "의외의 사실이나 질문으로 시작." },
-      { "role": "point", "count": 3, "sec": 12, "rule": "핵심 하나씩. 쉬운 비유나 숫자 하나." },
-      { "role": "cta", "sec": 4, "rule": "한 줄 요약과 저장 유도." }
-    ] },
-    "long": { "targetSec": [360, 720], "structure": [
-      { "role": "hook", "sec": 20, "rule": "시청자가 겪는 문제나 궁금증으로 시작." },
-      { "role": "intro", "sec": 30, "rule": "오늘 다룰 내용 목차." },
-      { "role": "point", "count": 5, "sec": 80, "rule": "소주제마다 설명, 예시, 흔한 오해 하나." },
-      { "role": "summary", "sec": 30, "rule": "핵심 다시 정리." },
-      { "role": "cta", "sec": 10, "rule": "구독과 질문 요청." }
-    ] }
+    "short": {
+      "targetSec": [
+        35,
+        58
+      ],
+      "structure": [
+        {
+          "role": "hook",
+          "sec": 4,
+          "rule": "의외의 사실이나 질문으로 시작."
+        },
+        {
+          "role": "point",
+          "count": 3,
+          "sec": 12,
+          "rule": "핵심 하나씩. 쉬운 비유나 숫자 하나."
+        },
+        {
+          "role": "cta",
+          "sec": 4,
+          "rule": "한 줄 요약과 저장 유도."
+        }
+      ]
+    },
+    "long": {
+      "targetSec": [
+        540,
+        660
+      ],
+      "structure": [
+        {
+          "role": "hook",
+          "sec": 15,
+          "rule": "시청자가 겪는 문제나 의외의 사실로 시작."
+        },
+        {
+          "role": "preview",
+          "sec": 25,
+          "rule": "이 영상으로 얻게 될 것과 뒤에서 풀 가장 궁금한 질문 하나."
+        },
+        {
+          "group": "chapter",
+          "count": 5,
+          "rule": "소주제 하나를 한 장으로.",
+          "scenes": [
+            {
+              "role": "rehook",
+              "sec": 10,
+              "rule": "이 장에서 풀 질문을 던진다(장 제목)."
+            },
+            {
+              "role": "body",
+              "count": 3,
+              "sec": 25,
+              "rule": "설명, 예시, 흔한 오해를 차례로. 구체적 숫자 사용."
+            },
+            {
+              "role": "payoff",
+              "sec": 15,
+              "rule": "장의 질문에 답하고 다음 장으로 이어지는 고리."
+            }
+          ]
+        },
+        {
+          "role": "summary",
+          "sec": 30,
+          "rule": "핵심을 한 줄씩 정리."
+        },
+        {
+          "role": "cta",
+          "sec": 10,
+          "rule": "다음 영상으로 이어지는 질문."
+        }
+      ]
+    }
   },
   "visual": {
-    "default": { "kind": "ai-image", "style": "깔끔한 일러스트, 정보 그래픽 느낌, 여백 많음" },
-    "byRole": { "intro": { "kind": "text-card" }, "summary": { "kind": "text-card" }, "cta": { "kind": "text-card" } }
+    "default": {
+      "kind": "ai-image",
+      "style": "깔끔한 일러스트, 정보 그래픽 느낌, 여백 많음"
+    },
+    "byRole": {
+      "intro": {
+        "kind": "text-card"
+      },
+      "summary": {
+        "kind": "text-card"
+      },
+      "cta": {
+        "kind": "text-card"
+      }
+    }
   },
-  "overlays": { "point": ["title"], "hook": ["title"] },
-  "captions": { "short": "bold-center", "long": "bottom" },
-  "palette": { "bg": "#0f1d2b", "fg": "#ffffff", "accent": "#5ec8ff" },
-  "voice": { "voice": "Yuna", "rate": 1.05 },
-  "music": { "mood": "calm", "volume": 0.1 },
-  "package": { "titleCount": 5, "thumbnailText": "질문형 8자 이내" }
+  "overlays": {
+    "point": [
+      "title"
+    ],
+    "hook": [
+      "title"
+    ],
+    "rehook": [
+      "title"
+    ],
+    "preview": [
+      "title"
+    ]
+  },
+  "captions": {
+    "short": "bold-center",
+    "long": "bottom"
+  },
+  "palette": {
+    "bg": "#0f1d2b",
+    "fg": "#ffffff",
+    "accent": "#5ec8ff"
+  },
+  "voice": {
+    "voice": "Yuna",
+    "rate": 1.05
+  },
+  "music": {
+    "mood": "calm",
+    "volume": 0.1
+  },
+  "package": {
+    "titleCount": 5,
+    "thumbnailText": "질문형 8자 이내"
+  },
+  "retention": {
+    "hookTypes": [
+      "의외의 사실",
+      "시청자 문제",
+      "흔한 오해 뒤집기"
+    ]
+  }
 }

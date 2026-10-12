@@ -77,3 +77,27 @@ h2 { margin: 0 0 4px; font-size: 20px; }
 }
 
 a { color: inherit; text-decoration: none; }
+.angles { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; margin-top: 10px; }
+.angle { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px; display: grid; gap: 4px; }
+.angle.sel { border-color: var(--accent); }
+.angle small { display: block; color: var(--muted); line-height: 1.4; }
+.hookline { font-weight: 600; line-height: 1.45; }
+.scores { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px 16px; }
+.score { display: grid; grid-template-columns: 70px 1fr 18px; align-items: center; gap: 8px; font-size: 12px; }
+.bar { height: 6px; background: var(--panel2); border-radius: 3px; overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--warn); }
+.bar i.high { background: var(--ok); } .bar i.low { background: var(--accent); }
+.chapter { margin: 10px 0 0; font-weight: 600; color: var(--muted); border-bottom: 1px solid var(--line); padding-bottom: 4px; }
+.badge.dev { color: #cfe3ff; border-color: #2b4766; }
+.badge.open { color: var(--warn); border-color: #5c4a22; }
+.badge.close { color: var(--ok); border-color: #2b5a46; }
+.beat { font-size: 12px; color: var(--fg); margin-bottom: 6px; line-height: 1.5; }
+.beat span { color: var(--muted); margin-left: 6px; }
+.beat span:first-child { margin-left: 0; }
+.shots { display: flex; gap: 6px; overflow-x: auto; margin-top: 6px; padding-bottom: 2px; }
+.shot { flex: 0 0 auto; width: 64px; }
+.scene.long .shot { width: 96px; }
+.shot img, .shot .ph { width: 100%; aspect-ratio: 9 / 16; object-fit: cover; border-radius: 4px; border: 1px solid var(--line); background: var(--bg); display: block; }
+.scene.long .shot img, .scene.long .shot .ph { aspect-ratio: 16 / 9; }
+.shot small { display: block; font-size: 10px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shot.unused { opacity: .35; }

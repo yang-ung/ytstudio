@@ -1,31 +1,77 @@
-// 로그인 없이도 전체 흐름을 확인할 수 있게 템플릿 구조대로 예시 문장을 만든다.
+// 로그인 없이도 전체 흐름을 확인할 수 있게, 각 단계의 출력 형식을 지키는 예시를 만든다.
 const ROLE_TEXT = {
-  hook: t => `${t}, 끝까지 보면 생각이 달라질 거예요.`,
-  cta: () => '도움이 됐다면 저장해 두고 댓글로 의견을 남겨 주세요.',
-  intro: t => `오늘은 ${t}을 기준부터 차근차근 살펴볼게요.`,
-  summary: () => '지금까지 내용을 짧게 다시 정리해 볼게요.',
+  hook: t => `${t}, 대부분은 반대로 알고 있어요.`,
+  preview: t => `끝까지 보면 ${t}에서 가장 의외인 한 가지를 알게 돼요.`,
+  cta: () => '당신 생각은 어떤가요? 댓글로 알려 주세요.',
+  intro: t => `${t}을 고른 기준부터 짧게 말할게요.`,
+  summary: () => '지금까지 나온 걸 빠르게 다시 볼게요.',
   outro: () => '이 이야기가 남긴 건 생각보다 단순했어요.',
-  question: (t, i) => `${i}번 문제. ${t}에 관한 질문이에요. 정답은 무엇일까요?`,
-  answer: (t, i) => `${i}번 정답 공개. 이유는 간단해요.`,
+  rehook: (t, s) => `${s.chapter}장, 여기서 질문이 하나 생겨요.`,
+  payoff: () => '아까 던진 질문의 답이 바로 이거예요.',
+  question: (t, s) => `${s.index}번 문제예요. 정답은 무엇일까요?`,
+  answer: (t, s) => `${s.index}번 정답 공개. 이유는 간단해요.`,
 };
 
+function beatFor(s, i, slots, format) {
+  const last = i === slots.length - 1;
+  const chapterStart = s.chapter && (i === 0 || slots[i - 1].chapter !== s.chapter);
+  const chapterEnd = s.chapter && (last || slots[i + 1].chapter !== s.chapter);
+  const b = { purpose: `${s.role} 장면`, device: [], viewerQuestion: '다음엔 뭐가 나올까?', opens: [], closes: [], chapterTitle: '' };
+  if (i === 0) { b.device.push('hook', 'open-loop'); b.opens.push('L1'); }
+  if (s.role === 'preview') b.device.push('preview');
+  if (chapterStart) { b.device.push('rehook', 'open-loop'); b.opens.push(`C${s.chapter}`); b.chapterTitle = `${s.chapter}장`; }
+  if (chapterEnd) { b.device.push('payoff'); b.closes.push(`C${s.chapter}`); }
+  if (last) { b.device.push('payoff'); b.closes.push('L1'); if (format === 'short') b.device.push('loop-ending'); }
+  if (!b.device.length) b.device.push('specificity');
+  return b;
+}
+
 export function mockGenerate({ task, context }) {
-  if (task === 'script') {
-    const { topic, slots } = context;
+  if (task === 'angles') {
+    const { topic } = context;
+    const endings = ['대부분은 반대로 알고 있어요.', '이것부터 틀렸어요.', '딱 하나의 숫자로 설명돼요.', '당신 집에서도 일어나요.', '왜 그럴까요?'];
     return {
-      title: `${topic} 정리`,
-      scenes: slots.map(s => ({
-        role: s.role,
-        narration: (ROLE_TEXT[s.role] || ((t, i) => `${i}번째, ${t}의 핵심을 한 문장으로 말해 볼게요.`))(topic, s.index),
-        overlayText: s.role === 'hook' ? topic.slice(0, 14) : `${s.role} ${s.index}`,
-        visualPrompt: `${topic}을 상징하는 장면 ${s.index}`,
+      angles: ['의외의 사실', '흔한 오해', '숫자 하나', '내 생활', '질문'].map((kind, i) => ({
+        hook: `${topic}, ${endings[i]}`, promise: `${topic}을 ${kind} 관점에서 이해한다`, titleIdea: `${topic} ${kind}`, thumbnailIdea: kind, why: `${kind}로 붙잡는다`,
       })),
+      pick: 0, pickReason: '가장 의외성이 크다',
+    };
+  }
+  if (task === 'beats') {
+    const { slots, format } = context;
+    return { promise: '핵심을 끝까지 정리한다', loops: [{ id: 'L1', question: '진짜 이유는?' }], beats: slots.map((s, i) => ({ i, ...beatFor(s, i, slots, format) })) };
+  }
+  if (task === 'script') {
+    const { topic, slots, indices, rules } = context;
+    return {
+      scenes: indices.map(i => {
+        const s = slots[i];
+        const text = (ROLE_TEXT[s.role] || ((t, x) => `${x.index}번째, ${t}의 핵심은 생각보다 구체적이에요.`))(topic, s);
+        const shots = Math.max(1, Math.round(s.sec / rules.shotEverySec));
+        return {
+          i, narration: text, overlayText: s.role === 'hook' ? topic.slice(0, 12) : `${s.role} ${s.index}`,
+          shots: Array.from({ length: shots }, (_, k) => ({ kind: k % 2 ? 'card' : 'image', prompt: `${topic} 장면 ${i}-${k}`, camera: '천천히 다가감', text: `${s.index}` })),
+        };
+      }),
+    };
+  }
+  if (task === 'critique') {
+    const first = context.scenes[0];
+    return { scores: { hook: 4, curiosity: 3, specificity: 3, pacing: 4, payoff: 4, spoken: 4, accuracy: 4 }, issues: [{ sceneId: first.id, problem: '훅이 조금 일반적', fix: '구체적 숫자를 넣는다' }], summary: '구성은 좋고 훅을 더 구체적으로' };
+  }
+  if (task === 'rewrite') {
+    const { scenes, targets } = context;
+    return {
+      scenes: targets.map(x => {
+        const i = scenes.findIndex(s => s.id === x.sceneId);
+        return { i, narration: `${scenes[i].narration.replace(/[.?!]$/, '')}, 숫자로 보면 3배 차이예요.`, overlayText: scenes[i].overlayText, shots: scenes[i].shots };
+      }),
     };
   }
   if (task === 'package') {
     const { title, count } = context;
     return {
-      titles: Array.from({ length: count }, (_, i) => `${title} ${['핵심만', '총정리', '꼭 알아야 할 것', '3분 요약', '모르면 손해'][i % 5]}`),
+      titles: Array.from({ length: count }, (_, i) => `${title} ${['핵심만', '총정리', '꼭 알아야 할 것', '한 번에 이해', '모르면 손해'][i % 5]}`),
       description: `${title}에 대한 영상입니다.`,
       tags: ['정보', '요약', title.split(' ')[0]],
       thumbnailText: title.slice(0, 8),
