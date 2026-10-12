@@ -103,6 +103,30 @@ async function createProject(through) {
   } catch (e) { toast(e.message); }
 }
 
+/* ---------- 샘플 비교 ---------- */
+async function renderSamples() {
+  state.view = 'samples';
+  state.current = null;
+  renderList();
+  $('#main').innerHTML = '<h2>샘플 비교</h2><div class="muted">불러오는 중…</div>';
+  const groups = await api('/samples');
+  $('#main').innerHTML = `
+    <h2>샘플 비교</h2>
+    <div class="sub">같은 장면을 설정만 바꿔 만든 버전입니다. 소리를 켜고 비교해 보세요.</div>
+    ${groups.map(g => `
+      <div class="section">
+        <h3>${esc(g.title)}</h3>
+        ${g.description ? `<div class="muted" style="margin-bottom:10px;white-space:pre-line">${esc(g.description)}</div>` : ''}
+        <div class="sample-grid">${g.items.map(it => `
+          <figure class="sample">
+            <figcaption><b>${esc(it.label)}</b>${it.note ? `<small>${esc(it.note)}</small>` : ''}</figcaption>
+            <video controls playsinline preload="metadata" src="${esc(it.url)}"></video>
+          </figure>`).join('')}</div>
+      </div>`).join('') || '<div class="muted">아직 샘플이 없습니다.</div>'}`;
+  // 한쪽을 재생하면 다른 쪽은 멈춘다(소리가 겹치지 않게)
+  for (const v of document.querySelectorAll('.sample video')) v.addEventListener('play', () => { for (const o of document.querySelectorAll('.sample video')) if (o !== v) o.pause(); });
+}
+
 /* ---------- 주제 찾기 ---------- */
 const fmtViews = n => (n >= 1e8 ? `${(n / 1e8).toFixed(1)}억` : n >= 1e4 ? `${Math.round(n / 1e4)}만` : `${n}`);
 const ago = iso => { if (!iso) return ''; const h = Math.round((Date.now() - new Date(iso)) / 3600e3); return h < 1 ? '방금' : h < 24 ? `${h}시간 전` : `${Math.round(h / 24)}일 전`; };
@@ -408,6 +432,7 @@ document.addEventListener('click', async e => {
   try {
     if (el.id === 'new-btn') return renderNew();
     if (el.id === 'discover-btn') return renderDiscover();
+    if (el.id === 'samples-btn') return renderSamples();
     if (el.id === 'd-refresh') return renderDiscover(true);
     if (el.id === 'suggest') return suggest();
     if (el.dataset.dformat) { state.discover.format = el.dataset.dformat; return drawDiscover(); }
@@ -460,5 +485,5 @@ document.addEventListener('input', e => { if (state.view === 'project' && e.targ
   renderStatus();
   await loadProjects();
   const id = Number(new URLSearchParams(location.search).get('p'));
-  if (id) openProject(id); else renderNew();
+  if (location.hash === '#samples') renderSamples(); else if (id) openProject(id); else renderNew();
 })();

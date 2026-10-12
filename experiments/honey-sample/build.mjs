@@ -1,16 +1,34 @@
 // 샘플: 「꿀은 왜 썩지 않을까」 숏폼 도입 15초. 실사 이미지 + HTML 모션 + 효과음.
-import { writeFileSync, mkdirSync } from 'node:fs';
-import { join } from 'node:path';
+// 사용법: node build.mjs --tts melo|say --out /path/honey-melo.mp4
+import { writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { join, resolve, dirname } from 'node:path';
 import { spawn } from 'node:child_process';
-const ROOT = '/Users/yangd/Projects/ytStudio/';
+import { parseArgs } from 'node:util';
+const ROOT = resolve(import.meta.dirname, '../..') + '/';
+const { values: ARGS } = parseArgs({ options: { tts: { type: 'string', default: 'melo' }, out: { type: 'string' } } });
 const { getTTS } = await import(ROOT + 'providers/tts.mjs');
 const { ffmpeg, durationOf } = await import(ROOT + 'lib/proc.mjs');
 const { splitCaptionChunks, timeChunks } = await import(ROOT + 'lib/captions.mjs');
 const { FFMPEG } = await import(ROOT + 'lib/paths.mjs');
 const { chromium } = await import(ROOT + 'node_modules/playwright-core/index.mjs');
 
-const DIR = process.cwd();
-const OUT = join(DIR, 'out'); mkdirSync(OUT, { recursive: true });
+const DIR = join(import.meta.dirname, 'assets'); mkdirSync(DIR, { recursive: true }); // 이미지·HTML 작업 폴더(저장소에는 안 올림)
+const OUT = join(DIR, `out-${ARGS.tts}`); mkdirSync(OUT, { recursive: true });
+const FINAL = resolve(ARGS.out || join(DIR, `honey-${ARGS.tts}.mp4`)); mkdirSync(dirname(FINAL), { recursive: true });
+
+// 위키미디어 공용 이미지(출처는 README). 없으면 내려받는다.
+const IMAGES = {
+  'tomb.jpg': 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a5/Tumba_de_Rams%C3%A9s_V_y_de_Rams%C3%A9s_VI%2C_Valle_de_las_Reyes%2C_Luxor%2C_Egipto%2C_2022-04-03%2C_DD_48.jpg/1920px-Tumba_de_Rams%C3%A9s_V_y_de_Rams%C3%A9s_VI%2C_Valle_de_las_Reyes%2C_Luxor%2C_Egipto%2C_2022-04-03%2C_DD_48.jpg',
+  'map.jpg': 'https://thumb.wikimedia.org/wikipedia/commons/thumb/5/54/1805_Cary_Map_of_Egypt_-_Geographicus_-_Egypt-cary-1805.jpg/1920px-1805_Cary_Map_of_Egypt_-_Geographicus_-_Egypt-cary-1805.jpg',
+  'comb.jpg': 'https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e6/Fresh_honeycomb_dripping_honey_India.jpg/1920px-Fresh_honeycomb_dripping_honey_India.jpg',
+  'jar.jpg': 'https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c9/Antique_Glass_Honey_Jar_With_Rusted_Metal_Cap_%2831009798197%29.jpg/1920px-Antique_Glass_Honey_Jar_With_Rusted_Metal_Cap_%2831009798197%29.jpg',
+};
+for (const [name, url] of Object.entries(IMAGES)) {
+  if (existsSync(join(DIR, name))) continue;
+  const res = await fetch(url, { headers: { 'User-Agent': 'ytstudio-sample/0.1 (personal)' } });
+  if (!res.ok) throw new Error(`이미지 내려받기 실패 ${name}: ${res.status}`);
+  writeFileSync(join(DIR, name), Buffer.from(await res.arrayBuffer()));
+}
 const W = 1080, H = 1920, FPS = 30;
 const GAP = 0.18;
 
@@ -22,11 +40,11 @@ const LINES = [
 ];
 
 // 1) 음성
-const tts = getTTS();
+const tts = getTTS(ARGS.tts);
 let t = 0.35; // 첫 효과음 뒤 시작
 for (const [i, l] of LINES.entries()) {
   l.wav = join(OUT, `l${i}.wav`);
-  await tts.synth(l.text, l.wav, { voice: 'Yuna', rate: 1.12 });
+  await tts.synth(l.text, l.wav, { voice: 'Yuna', rate: ARGS.tts === 'melo' ? 1.15 : 1.12 });
   l.dur = await durationOf(l.wav);
   l.start = t; l.end = t + l.dur; t = l.end + GAP;
   l.cues = timeChunks(splitCaptionChunks(l.text, 13), l.start, l.dur);
@@ -197,5 +215,5 @@ filters.push('[voice]asplit=2[v1][v2]');
 filters.push('[pad][v1]sidechaincompress=threshold=0.02:ratio=6:attack=15:release=250[padd]');
 filters.push(`[v2][fx][padd]amix=inputs=3:normalize=0:duration=longest,atrim=0:${TOTAL},alimiter=limit=0.95[a]`);
 await ffmpeg([...inputs, '-filter_complex', filters.join(';'), '-map', '[a]', '-ar', '48000', '-ac', '2', join(OUT, 'audio.wav')]);
-await ffmpeg(['-i', silent, '-i', join(OUT, 'audio.wav'), '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', join(DIR, 'honey-sample.mp4')]);
-console.log('done', join(DIR, 'honey-sample.mp4'));
+await ffmpeg(['-i', silent, '-i', join(OUT, 'audio.wav'), '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', FINAL]);
+console.log('done', FINAL, TOTAL);

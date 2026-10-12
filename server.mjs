@@ -1,5 +1,5 @@
 import { createServer } from 'node:http';
-import { createReadStream, existsSync, statSync, writeFileSync } from 'node:fs';
+import { createReadStream, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { extname, join, normalize, relative, resolve, sep } from 'node:path';
 import { ROOT, dataDir, projectDir } from './lib/paths.mjs';
 import { loadTemplates, templateSummary, FORMATS } from './lib/templates.mjs';
@@ -61,6 +61,24 @@ function mustProject(id) {
 }
 const notRunning = p => { if (isRunning(p.id)) throw new HttpError(409, '작업이 끝난 뒤 다시 시도하세요.'); };
 
+const SAMPLE_FILE = /^[A-Za-z0-9._-]+\.(mp4|webm|png|jpg)$/;
+const samplesDir = () => join(dataDir(), 'samples');
+
+/** 비교용 샘플 목록(samples.json). 그룹마다 같은 장면의 여러 버전을 나란히 보여 준다. */
+function listSamples() {
+  const file = join(samplesDir(), 'samples.json');
+  if (!existsSync(file)) return [];
+  let groups;
+  try { groups = JSON.parse(readFileSync(file, 'utf8')); } catch { return []; }
+  return (Array.isArray(groups) ? groups : []).map(g => ({
+    id: String(g.id || ''), title: String(g.title || ''), description: String(g.description || ''), createdAt: g.createdAt || null,
+    items: (Array.isArray(g.items) ? g.items : []).filter(it => SAMPLE_FILE.test(String(it.file || '')) && existsSync(join(samplesDir(), it.file))).map(it => ({
+      label: String(it.label || it.file), note: String(it.note || ''),
+      url: `/samples-media/${encodeURIComponent(it.file)}?v=${Math.round(statSync(join(samplesDir(), it.file)).mtimeMs)}`,
+    })),
+  })).filter(g => g.items.length);
+}
+
 async function api(req, res, url) {
   const parts = url.pathname.split('/').filter(Boolean).slice(1); // after 'api'
   const m = req.method;
@@ -70,6 +88,7 @@ async function api(req, res, url) {
     try { voices = await getTTS().voices(); } catch {}
     return send(res, 200, { llm: llm.name, model: llm.model, codexLogin: hasCodexLogin(), image: imageProvider() ? 'openai(ChatGPT 로그인)' : '없음(카드로 대체)', tts: getTTS().name, voices, steps: STEPS, stepLabels: STEP_LABELS });
   }
+  if (m === 'GET' && parts[0] === 'samples') return send(res, 200, listSamples());
   if (m === 'GET' && parts[0] === 'templates') return send(res, 200, [...loadTemplates().values()].map(templateSummary));
   if (m === 'GET' && parts[0] === 'trends') {
     const [google, youtube] = await Promise.allSettled([googleTrends(url.searchParams.get('geo') || 'KR'), youtubePopular({ categoryId: url.searchParams.get('category') || '' })]);
@@ -178,9 +197,16 @@ function serveFile(res, file, cache = 'no-cache') {
 }
 
 function serveMedia(req, res, url) {
-  const [, , id, ...rest] = url.pathname.split('/');
-  const base = resolve(dataDir(), 'projects', String(Number(id)));
-  const file = resolve(base, ...rest.map(decodeURIComponent));
+  const [, kind, id, ...rest] = url.pathname.split('/');
+  let base, file;
+  if (kind === 'samples-media') { // /samples-media/<파일>
+    const name = decodeURIComponent(id || '');
+    if (!SAMPLE_FILE.test(name) || rest.length) { res.writeHead(404); return res.end(); }
+    base = resolve(samplesDir()); file = resolve(base, name);
+  } else {
+    base = resolve(dataDir(), 'projects', String(Number(id)));
+    file = resolve(base, ...rest.map(decodeURIComponent));
+  }
   if (!file.startsWith(base + sep)) { res.writeHead(403); return res.end(); }
   const size = existsSync(file) ? statSync(file).size : 0;
   const range = req.headers.range?.match(/bytes=(\d*)-(\d*)/);
@@ -235,12 +261,12 @@ export function createApp() {
         return send(res, 200, { ok: true });
       }
       if (authEnabled() && !validSession(cookieValue(req)) && !PUBLIC_FILES.has(url.pathname)) {
-        if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/media/')) throw new HttpError(401, '로그인이 필요합니다.');
+        if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/media/') || url.pathname.startsWith('/samples-media/')) throw new HttpError(401, '로그인이 필요합니다.');
         res.writeHead(302, { Location: '/login.html' });
         return res.end();
       }
       if (url.pathname.startsWith('/api/')) return await api(req, res, url);
-      if (url.pathname.startsWith('/media/')) return serveMedia(req, res, url);
+      if (url.pathname.startsWith('/media/') || url.pathname.startsWith('/samples-media/')) return serveMedia(req, res, url);
       const rel = url.pathname === '/' ? 'index.html' : normalize(url.pathname).replace(/^[/\\]+/, '');
       const file = resolve(ROOT, 'web', rel);
       if (!file.startsWith(resolve(ROOT, 'web') + sep)) { res.writeHead(403); return res.end(); }

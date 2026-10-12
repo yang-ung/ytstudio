@@ -16,7 +16,7 @@ npm test
 | --- | --- | --- |
 | 대본·제목 | ChatGPT 로그인(Codex의 `~/.codex/auth.json`)으로 OpenAI 호출, 로그인이 없으면 오프라인 예시 | `YTS_LLM=codex\|mock`, `YTS_CODEX_MODEL`(기본 gpt-5.5) |
 | 장면 그림 | ChatGPT 로그인으로 이미지 생성, 실패하면 단색 카드 | `YTS_IMAGE=codex\|none` |
-| 음성 | macOS 내장 음성(Yuna 등) | `YTS_TTS`(공급자 추가 시) |
+| 음성 | MeloTTS(설치돼 있으면, `~/.local/share/ytstudio/melotts-venv`), 없으면 macOS 음성 | `YTS_TTS=melo\|say`, `YTS_MELO_PYTHON` |
 | BGM | `assets/music/<분위기>.mp3`가 있으면 깔고 나레이션 아래로 자동으로 줄임 | `YTS_MUSIC_DIR` |
 | 저장 위치 | `data/`(SQLite + 프로젝트별 파일) | `YTS_DATA_DIR` |
 

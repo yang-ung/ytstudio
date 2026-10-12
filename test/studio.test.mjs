@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const dir = mkdtempSync(join(tmpdir(), 'yts-studio-'));
-Object.assign(process.env, { YTS_DATA_DIR: dir, YTS_LLM: 'mock', YTS_IMAGE: 'none', YTS_RENDER_SCALE: '0.25', YTS_MUSIC_DIR: join(dir, 'no-music') });
+Object.assign(process.env, { YTS_DATA_DIR: dir, YTS_LLM: 'mock', YTS_IMAGE: 'none', YTS_TTS: 'say', YTS_RENDER_SCALE: '0.25', YTS_MUSIC_DIR: join(dir, 'no-music') });
 const { createApp } = await import('../server.mjs');
 const { probe } = await import('../lib/proc.mjs');
 const { closeDb } = await import('../lib/db.mjs');

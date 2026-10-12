@@ -77,3 +77,19 @@ test('개인 링크는 세션을 주고 첫 화면으로 보내며, 새로 만�
   const junk = await fetch(`${base}/enter/..%2F..%2Fauth.json`, { redirect: 'manual' });
   assert.equal(junk.headers.get('location'), '/login.html');
 });
+
+test('샘플 비교: 목록과 영상은 로그인해야 보이고, 이상한 파일 이름은 거부한다', async () => {
+  const { mkdirSync, writeFileSync } = await import('node:fs');
+  const sdir = join(dir, 'samples');
+  mkdirSync(sdir, { recursive: true });
+  writeFileSync(join(sdir, 'a.mp4'), Buffer.alloc(2048, 1));
+  writeFileSync(join(sdir, 'samples.json'), JSON.stringify([{ id: 'g', title: '비교', items: [{ file: 'a.mp4', label: 'A' }, { file: '../auth.json', label: 'X' }, { file: 'missing.mp4', label: 'M' }] }]));
+  assert.equal((await fetch(`${base}/api/samples`)).status, 401);
+  assert.equal((await fetch(`${base}/samples-media/a.mp4`)).status, 401);
+  const token = (await login('correct horse battery')).headers.get('set-cookie').split(';')[0];
+  const list = await (await fetch(`${base}/api/samples`, { headers: { Cookie: token } })).json();
+  assert.deepEqual(list[0].items.map(x => x.label), ['A'], '경로를 벗어나거나 없는 파일은 목록에서 뺀다');
+  const part = await fetch(`${base}${list[0].items[0].url}`, { headers: { Cookie: token, Range: 'bytes=0-99' } });
+  assert.equal(part.status, 206);
+  assert.equal((await fetch(`${base}/samples-media/..%2Fauth.json`, { headers: { Cookie: token } })).status, 404);
+});
