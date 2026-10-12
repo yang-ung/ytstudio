@@ -64,9 +64,12 @@ launchctl bootstrap "gui/$UID_NUM" "$AGENTS/$APP_LABEL.plist"
 
 echo "4) Cloudflare 터널: $HOSTNAME_PUBLIC"
 if [[ ! -f "$TUNNEL_CONFIG" ]]; then
-  if ! "$CLOUDFLARED" tunnel info "$TUNNEL_NAME" >/dev/null 2>&1; then "$CLOUDFLARED" tunnel create "$TUNNEL_NAME"; fi
-  TUNNEL_ID=$("$CLOUDFLARED" tunnel list -o json | "$NODE" -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const t=JSON.parse(s).find(x=>x.name==='$TUNNEL_NAME');process.stdout.write(t.id)})")
-  "$CLOUDFLARED" tunnel route dns "$TUNNEL_NAME" "$HOSTNAME_PUBLIC"
+  # 'tunnel info'는 기본 config.yml의 다른 터널을 돌려줄 수 있어 이름으로 목록에서 직접 찾는다.
+  find_tunnel() { "$CLOUDFLARED" tunnel list -o json | "$NODE" -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const t=(JSON.parse(s)||[]).find(x=>x.name==='$TUNNEL_NAME'&&!x.deleted_at?.startsWith('2'));process.stdout.write(t?t.id:'')})"; }
+  TUNNEL_ID=$(find_tunnel)
+  if [[ -z "$TUNNEL_ID" ]]; then "$CLOUDFLARED" tunnel create "$TUNNEL_NAME"; TUNNEL_ID=$(find_tunnel); fi
+  [[ -n "$TUNNEL_ID" ]] || { echo "   터널을 만들지 못했습니다"; exit 1; }
+  "$CLOUDFLARED" tunnel route dns "$TUNNEL_ID" "$HOSTNAME_PUBLIC"
   cat > "$TUNNEL_CONFIG" <<YML
 tunnel: $TUNNEL_ID
 credentials-file: $HOME/.cloudflared/$TUNNEL_ID.json
