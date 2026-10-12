@@ -20,6 +20,18 @@ UID_NUM=$(id -u)
 
 mkdir -p "$DATA" "$STATE"
 
+# 내리고(bootout) 완전히 사라진 뒤 올린다. 바로 올리면 "Bootstrap failed: 5"가 난다.
+restart_agent() {
+  local label="$1"
+  launchctl bootout "gui/$UID_NUM/$label" 2>/dev/null || true
+  for _ in {1..20}; do launchctl print "gui/$UID_NUM/$label" >/dev/null 2>&1 || break; sleep 0.5; done
+  for attempt in 1 2 3; do
+    launchctl bootstrap "gui/$UID_NUM" "$AGENTS/$label.plist" && return 0
+    sleep 2
+  done
+  echo "   $label 시작 실패"; return 1
+}
+
 echo "1) 실행 폴더 갱신: $RUNTIME"
 if [[ ! -d "$RUNTIME/.git" ]]; then
   git clone -q "$REPO" "$RUNTIME"
@@ -59,8 +71,7 @@ cat > "$AGENTS/$APP_LABEL.plist" <<PLIST
   <key>StandardErrorPath</key><string>$STATE/server.err.log</string>
 </dict></plist>
 PLIST
-launchctl bootout "gui/$UID_NUM/$APP_LABEL" 2>/dev/null || true
-launchctl bootstrap "gui/$UID_NUM" "$AGENTS/$APP_LABEL.plist"
+restart_agent "$APP_LABEL"
 
 echo "4) Cloudflare 터널: $HOSTNAME_PUBLIC"
 if [[ ! -f "$TUNNEL_CONFIG" ]]; then
@@ -94,8 +105,7 @@ YML
   <key>StandardErrorPath</key><string>$STATE/tunnel.err.log</string>
 </dict></plist>
 PLIST
-  launchctl bootout "gui/$UID_NUM/$TUNNEL_LABEL" 2>/dev/null || true
-  launchctl bootstrap "gui/$UID_NUM" "$AGENTS/$TUNNEL_LABEL.plist"
+  restart_agent "$TUNNEL_LABEL"
 else
   echo "   기존 터널 유지"
 fi
