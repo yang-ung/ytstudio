@@ -9,7 +9,7 @@ import { getLLM } from './providers/llm.mjs';
 import { hasCodexLogin } from './providers/codex-auth.mjs';
 import { imageProvider } from './providers/image.mjs';
 import { getTTS } from './providers/tts.mjs';
-import { COOKIE, allowLoginAttempt, authEnabled, checkPassword, clearLoginAttempts, cookieValue, issueSession, validSession } from './lib/auth.mjs';
+import { COOKIE, allowLoginAttempt, authEnabled, checkInvite, checkPassword, clearLoginAttempts, cookieValue, issueSession, validSession } from './lib/auth.mjs';
 
 const PUBLIC_ORIGIN = process.env.YTS_PUBLIC_ORIGIN || '';
 const PUBLIC_FILES = new Set(['/login.html', '/style.css']);
@@ -176,6 +176,21 @@ function serveMedia(req, res, url) {
   return serveFile(res, file);
 }
 
+function startSession(res) {
+  const { token, maxAge } = issueSession();
+  res.setHeader('Set-Cookie', `${COOKIE}=${token}; Path=/; Max-Age=${maxAge}; HttpOnly; SameSite=Lax${PUBLIC_ORIGIN.startsWith('https') ? '; Secure' : ''}`);
+}
+
+/** 개인 링크: 맞으면 세션을 주고 첫 화면으로, 아니면 로그인 화면으로. 주소창에 토큰이 남지 않게 바로 이동한다. */
+function enter(req, res, url) {
+  const ip = String(req.headers['cf-connecting-ip'] || req.socket.remoteAddress || '');
+  const token = url.pathname.slice('/enter/'.length);
+  const ok = authEnabled() && allowLoginAttempt(`enter:${ip}`) && checkInvite(token);
+  if (ok) { clearLoginAttempts(`enter:${ip}`); startSession(res); }
+  res.writeHead(302, { Location: ok ? '/' : '/login.html', 'Cache-Control': 'no-store' });
+  res.end();
+}
+
 async function login(req, res) {
   if (!authEnabled()) throw new HttpError(400, '비밀번호가 설정되지 않았습니다.');
   const ip = String(req.headers['cf-connecting-ip'] || req.socket.remoteAddress || '');
@@ -183,8 +198,7 @@ async function login(req, res) {
   const { password } = await readJson(req);
   if (!checkPassword(password || '')) throw new HttpError(401, '비밀번호가 맞지 않습니다.');
   clearLoginAttempts(ip);
-  const { token, maxAge } = issueSession();
-  res.setHeader('Set-Cookie', `${COOKIE}=${token}; Path=/; Max-Age=${maxAge}; HttpOnly; SameSite=Lax${PUBLIC_ORIGIN.startsWith('https') ? '; Secure' : ''}`);
+  startSession(res);
   return send(res, 200, { ok: true });
 }
 
@@ -198,6 +212,7 @@ export function createApp() {
       // 공개 주소로 열 때는 다른 사이트에서 보낸 쓰기 요청을 막는다.
       if (PUBLIC_ORIGIN && !['GET', 'HEAD'].includes(req.method) && req.headers.origin !== PUBLIC_ORIGIN) throw new HttpError(403, '허용되지 않은 요청입니다.');
       if (url.pathname === '/api/login' && req.method === 'POST') return await login(req, res);
+      if (url.pathname.startsWith('/enter/') && req.method === 'GET') return enter(req, res, url);
       if (url.pathname === '/api/logout' && req.method === 'POST') {
         res.setHeader('Set-Cookie', `${COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax${PUBLIC_ORIGIN.startsWith('https') ? '; Secure' : ''}`);
         return send(res, 200, { ok: true });

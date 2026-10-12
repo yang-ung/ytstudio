@@ -17,6 +17,12 @@ git push origin main
 ```
 처음 실행하면 터널·DNS·LaunchAgent를 만들고 무작위 비밀번호를 한 번 출력합니다.
 
+## 비밀번호 없이 들어가는 개인 링크
+```bash
+YTS_DATA_DIR=~/.local/share/ytstudio ~/.local/node/bin/node ~/Projects/ytstudio-runtime/scripts/invite-link.mjs
+```
+링크를 열면 그 브라우저는 30일 동안 로그인 상태입니다. 링크는 비밀번호와 같으니 공유에 주의하세요. 다시 만들거나 비밀번호를 바꾸면 이전 링크는 무효입니다.
+
 ## 비밀번호 바꾸기
 ```bash
 YTS_DATA_DIR=~/.local/share/ytstudio ~/.local/node/bin/node ~/Projects/ytstudio-runtime/scripts/set-password.mjs '새 비밀번호'

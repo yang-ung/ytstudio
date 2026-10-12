@@ -61,3 +61,19 @@ test('같은 IP의 로그인 시도는 15분에 10번까지', async () => {
   for (let i = 0; i < 11; i++) last = await fetch(`${base}/api/login`, { method: 'POST', headers: ip, body: JSON.stringify({ password: 'nope nope nope' }) });
   assert.equal(last.status, 429);
 });
+
+test('개인 링크는 세션을 주고 첫 화면으로 보내며, 새로 만들면 이전 링크는 무효', async () => {
+  const { createInviteToken } = await import('../lib/auth.mjs');
+  const first = createInviteToken();
+  const ok = await fetch(`${base}/enter/${first}`, { redirect: 'manual', headers: { 'cf-connecting-ip': '192.0.2.10' } });
+  assert.equal(ok.status, 302);
+  assert.equal(ok.headers.get('location'), '/');
+  const token = ok.headers.get('set-cookie').split(';')[0];
+  assert.equal((await fetch(`${base}/api/projects`, { headers: { Cookie: token } })).status, 200);
+  createInviteToken();
+  const old = await fetch(`${base}/enter/${first}`, { redirect: 'manual', headers: { 'cf-connecting-ip': '192.0.2.10' } });
+  assert.equal(old.headers.get('location'), '/login.html');
+  assert.equal(old.headers.get('set-cookie'), null);
+  const junk = await fetch(`${base}/enter/..%2F..%2Fauth.json`, { redirect: 'manual' });
+  assert.equal(junk.headers.get('location'), '/login.html');
+});
