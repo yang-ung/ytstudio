@@ -79,3 +79,28 @@ test('위키미디어: 자유 라이선스 사진만 고르고 출처를 설명�
   assert.equal(lines.split('\n').length, 2, '같은 사진은 한 번만 표기');
   assert.match(lines, /Kim \(CC BY-SA 4\.0\) https:\/\/commons\/1/);
 });
+
+test('상단 고정 제목: 두 줄, 강조어 노란색, 첫 장면에서만 등장 연출', async () => {
+  const { pinnedHtml } = await import('../lib/compose.mjs');
+  const pinned = { lines: ['<젖은> 숟가락 하나에', '꿀이 상한다?'], highlight: '숟가락' };
+  const first = pinnedHtml(pinned, { first: true, portrait: true, accent: '#ffd23f' });
+  assert.match(first, /pindrop/);
+  assert.match(first, /<em style="color:#ffd23f[^"]*">숟가락<\/em>/);
+  assert.ok(!first.includes('<젖은>'), '이스케이프');
+  assert.ok(!pinnedHtml(pinned, { first: false, portrait: true, accent: '#fff' }).includes('pindrop'));
+  assert.equal(pinnedHtml(null, { first: true, portrait: true }), '');
+});
+
+test('각도는 훅 점수가 가장 높은 것을 고르고, 너무 긴 장면은 검사에서 잡는다', async () => {
+  process.env.YTS_LLM = 'mock';
+  const { planAngles } = await import('../lib/script.mjs');
+  const { loadTemplates } = await import('../lib/templates.mjs');
+  const { checkScript } = await import('../lib/retention.mjs');
+  const t = loadTemplates().get('info-explainer');
+  const a = await planAngles(t, { format: 'short', topic: '꿀', source: '', notes: '' });
+  assert.equal(a.chosen, 2, '예시 각도 중 훅 점수 8이 가장 높다');
+  assert.match(a.pickReason, /8\/10/);
+  assert.deepEqual(a.angles[2].pinned.lines, ['꿀', '모르면 손해']);
+  const long = [{ id: 's1', role: 'hook', narration: '가'.repeat(140), targetSec: 3, shots: [{}], beat: {} }];
+  assert.ok(checkScript(long, t, 'short').some(c => c.code === 'scene-long'));
+});

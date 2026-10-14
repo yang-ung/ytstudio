@@ -261,6 +261,12 @@ function renderProject() {
       </div>
       <button id="delete" class="small" ${busy ? 'disabled' : ''}>삭제</button>
     </div>
+    ${p.format === 'short' ? `<div class="pinned-edit">
+      <span class="muted">상단 고정 제목</span>
+      <input id="pin1" maxlength="16" placeholder="첫 줄" value="${esc(p.data.pinned?.lines?.[0] || '')}" ${busy ? 'disabled' : ''}>
+      <input id="pin2" maxlength="16" placeholder="둘째 줄" value="${esc(p.data.pinned?.lines?.[1] || '')}" ${busy ? 'disabled' : ''}>
+      <input id="pinhl" maxlength="12" placeholder="노란 강조어" value="${esc(p.data.pinned?.highlight || '')}" ${busy ? 'disabled' : ''}>
+    </div>` : ''}
     <div class="sub" style="margin-top:6px">${esc(templateName(p.templateId))} · ${p.format === 'short' ? '숏폼 9:16' : '롱폼 16:9'} · 주제: ${esc(p.topic)}${total ? ` · 길이 ${fmtSec(total)}` : ''}</div>
     <div class="steps">${state.status.steps.map(s => `<span class="step ${stepClass(p, s)}">${esc(state.status.stepLabels[s])}</span>`).join('')}
       ${busy ? '<span class="muted">작업 중… 화면을 닫아도 계속됩니다.</span>' : ''}</div>
@@ -293,7 +299,7 @@ function planHtml(p, busy) {
     ${plan.loops?.length ? `<div class="muted" style="margin-top:4px">열린 고리: ${plan.loops.map(l => `<span class="badge">${esc(l.id)}</span> ${esc(l.question)}`).join(' · ')}</div>` : ''}
     <div class="angles">${plan.angles.map((a, i) => `
       <div class="angle ${i === plan.chosen ? 'sel' : ''}">
-        <div class="row" style="justify-content:space-between"><b>${i === plan.chosen ? '✓ 선택' : `후보 ${i + 1}`}</b>
+        <div class="row" style="justify-content:space-between"><b>${i === plan.chosen ? '✓ 선택' : `후보 ${i + 1}`}${a.hookScore ? ` <span class="badge">훅 ${a.hookScore}/10</span>` : ''}</b>
           ${i === plan.chosen ? '' : `<button class="small" data-angle="${i}" ${busy ? 'disabled' : ''}>이 각도로</button>`}</div>
         <div class="hookline">“${esc(a.hook)}”</div>
         <small>약속: ${esc(a.promise)}</small><small>제목: ${esc(a.titleIdea)} · 썸네일: ${esc(a.thumbnailIdea)}</small>
@@ -397,7 +403,9 @@ function collectEdits() {
 
 async function saveEdits() {
   const p = state.current;
-  state.current = await api(`/projects/${p.id}`, { method: 'PATCH', body: { title: $('#title').value, scenes: collectEdits() } });
+  const body = { title: $('#title').value, scenes: collectEdits() };
+  if ($('#pin1')) body.pinned = { lines: [$('#pin1').value, $('#pin2').value], highlight: $('#pinhl').value };
+  state.current = await api(`/projects/${p.id}`, { method: 'PATCH', body });
   state.dirty = false;
   await loadProjects();
 }
@@ -483,7 +491,7 @@ document.addEventListener('click', async e => {
   } catch (err) { toast(err.message); if (state.view === 'project' && state.current) renderProject(); }
 });
 
-document.addEventListener('input', e => { if (state.view === 'project' && e.target.closest('[data-scene], #title')) state.dirty = true; });
+document.addEventListener('input', e => { if (state.view === 'project' && e.target.closest('[data-scene], #title, .pinned-edit')) state.dirty = true; });
 
 (async function init() {
   [state.status, state.templates] = await Promise.all([api('/status'), api('/templates')]);

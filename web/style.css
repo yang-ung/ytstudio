@@ -119,3 +119,5 @@ a { color: inherit; text-decoration: none; }
 .sample figcaption small { color: var(--muted); font-size: 12px; line-height: 1.4; }
 .sample video { width: 100%; aspect-ratio: 9 / 16; background: #000; border-radius: 8px; }
 .shot .ph.map { display: grid; place-items: center; font-size: 22px; }
+.pinned-edit { display: grid; grid-template-columns: auto 1fr 1fr 140px; gap: 8px; align-items: center; margin-top: 8px; }
+@media (max-width: 760px) { .pinned-edit { grid-template-columns: 1fr; } }

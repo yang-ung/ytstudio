@@ -133,6 +133,12 @@ async function api(req, res, url) {
       const b = await readJson(req);
       for (const k of ['topic', 'notes', 'source']) if (typeof b[k] === 'string') p[k] = b[k];
       if (b.title !== undefined) p.data.title = String(b.title).slice(0, 100);
+      if (b.pinned !== undefined) { // 상단 고정 제목: 두 줄 이내, 빈 값이면 끈다
+        const lines = (Array.isArray(b.pinned?.lines) ? b.pinned.lines : []).map(l => String(l).trim().slice(0, 16)).filter(Boolean).slice(0, 2);
+        const hl = String(b.pinned?.highlight || '').trim().slice(0, 12);
+        p.data.pinned = lines.length ? { lines, highlight: lines.some(l => l.includes(hl)) ? hl : '' } : null;
+        delete p.data.render;
+      }
       if (Array.isArray(b.scenes)) {
         for (const edit of b.scenes) {
           const s = p.data.scenes?.find(x => x.id === edit.id);

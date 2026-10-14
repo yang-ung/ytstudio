@@ -32,7 +32,7 @@ export function mockGenerate({ task, context }) {
     const endings = ['대부분은 반대로 알고 있어요.', '이것부터 틀렸어요.', '딱 하나의 숫자로 설명돼요.', '당신 집에서도 일어나요.', '왜 그럴까요?'];
     return {
       angles: ['의외의 사실', '흔한 오해', '숫자 하나', '내 생활', '질문'].map((kind, i) => ({
-        hook: `${topic}, ${endings[i]}`, promise: `${topic}을 ${kind} 관점에서 이해한다`, titleIdea: `${topic} ${kind}`, thumbnailIdea: kind, why: `${kind}로 붙잡는다`,
+        hook: `${topic}, ${endings[i]}`, hookScore: [6, 5, 8, 4, 3][i], hookVisual: `${topic}을 상징하는 강한 장면`, pinned: { lines: [`${topic.slice(0, 8)}`, '모르면 손해'], highlight: '손해' }, promise: `${topic}을 ${kind} 관점에서 이해한다`, titleIdea: `${topic} ${kind}`, thumbnailIdea: kind, why: `${kind}로 붙잡는다`,
       })),
       pick: 0, pickReason: '가장 의외성이 크다',
     };

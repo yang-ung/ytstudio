@@ -165,3 +165,13 @@ test('완성된 영상을 샘플 비교에 올린다', async () => {
   const pending = (await call('/api/projects', { method: 'POST', body: { templateId: 'quiz', format: 'short', topic: 'x', autoRun: false } })).body;
   assert.equal((await call(`/api/projects/${pending.id}/sample`, { method: 'POST', body: {} })).status, 400);
 });
+
+test('상단 고정 제목은 기획에서 정해지고, 화면에서 고치거나 끌 수 있다', async () => {
+  const created = await call('/api/projects', { method: 'POST', body: { templateId: 'info-explainer', format: 'short', topic: '꿀', through: 'script' } });
+  const p = await waitIdle(created.body.id);
+  assert.deepEqual(p.data.pinned.lines, ['꿀', '모르면 손해']);
+  const edited = await call(`/api/projects/${p.id}`, { method: 'PATCH', body: { pinned: { lines: ['새 첫 줄', ''], highlight: '없는 말' } } });
+  assert.deepEqual(edited.body.data.pinned, { lines: ['새 첫 줄'], highlight: '' });
+  const off = await call(`/api/projects/${p.id}`, { method: 'PATCH', body: { pinned: { lines: [] } } });
+  assert.equal(off.body.data.pinned, null);
+});

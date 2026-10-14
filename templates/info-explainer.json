@@ -7,25 +7,25 @@
   "variants": {
     "short": {
       "targetSec": [
-        35,
-        58
+        30,
+        48
       ],
       "structure": [
         {
           "role": "hook",
-          "sec": 4,
-          "rule": "의외의 사실이나 질문으로 시작."
+          "sec": 3,
+          "rule": "가장 의외인 숫자나 장면으로 시작. 3초 안에 \"진짜?\"가 나오게."
         },
         {
           "role": "point",
           "count": 3,
-          "sec": 12,
-          "rule": "핵심 하나씩. 쉬운 비유나 숫자 하나."
+          "sec": 10,
+          "rule": "핵심 하나씩. 쉬운 비유나 숫자 하나. 두 문장 이내."
         },
         {
           "role": "cta",
           "sec": 4,
-          "rule": "한 줄 요약과 저장 유도."
+          "rule": "한 줄 결론과 저장 유도. 첫 문장으로 이어지게."
         }
       ]
     },
@@ -145,5 +145,9 @@
     "image",
     "card"
   ],
-  "style": "doc"
+  "style": "doc",
+  "pinnedTitle": {
+    "short": true,
+    "long": false
+  }
 }
