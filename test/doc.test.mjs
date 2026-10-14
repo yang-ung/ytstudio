@@ -1,0 +1,81 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { normalizeDocShot, overlayHtml } from '../lib/blocks.mjs';
+import { wordTime, sceneHtml } from '../lib/compose.mjs';
+import { mapSvg } from '../lib/mapsvg.mjs';
+import { creditLines } from '../lib/package.mjs';
+
+test('다큐 샷 정규화: 잘못된 블록·좌표·낱말은 안전한 값으로', () => {
+  const narration = '이집트 왕들의 계곡에서 3천 년 된 꿀이 나왔어요.';
+  const map = normalizeDocShot({ block: 'map', map: { lat: 25.74, lon: 32.6, label: '왕들의 계곡' }, overlay: { type: 'none' }, at: '왕들의 계곡' }, narration, 's1-1');
+  assert.equal(map.block, 'map');
+  assert.equal(map.overlay, null);
+  assert.equal(map.at, '왕들의 계곡');
+  const badMap = normalizeDocShot({ block: 'map', map: { lat: 'x', lon: 999 } }, narration, 's1-2');
+  assert.equal(badMap.block, 'photo', '좌표가 틀리면 사진으로 대신');
+  const count = normalizeDocShot({ overlay: { type: 'count', value: '3,000', unit: '년' }, at: '없는 낱말', camera: 'spin' }, narration, 's1-3');
+  assert.equal(count.overlay.value, 3000);
+  assert.equal(count.at, '', '나레이션에 없는 낱말은 버린다');
+  assert.equal(count.camera, 'push-in');
+  assert.equal(normalizeDocShot({ overlay: { type: 'icons', items: [{ emoji: '💧' }] } }, narration, 'x').overlay, null, '아이콘은 2개 이상');
+  assert.equal(normalizeDocShot({ overlay: { type: 'stamp', text: '<b>딱</b>' } }, narration, 'x').overlay.text, '<b>딱</b>');
+  assert.ok(!overlayHtml({ type: 'stamp', text: '<b>딱</b>' }, { t0: 1, end: 3 }).html.includes('<b>딱'), 'HTML은 이스케이프');
+});
+
+test('낱말이 들리는 시각은 자막 조각의 실제 시간 안에서 찾는다', () => {
+  const scene = { narration: '비결은 딱 세 가지. 마지막 건, 벌이 직접 넣어요.', voice: { durationSec: 4, cues: [{ text: '비결은 딱 세 가지', start: 0, end: 1.5 }, { text: '마지막 건', start: 1.7, end: 2.4 }, { text: '벌이 직접 넣어요', start: 2.5, end: 4 }] } };
+  assert.equal(wordTime(scene, '비결은'), 0);
+  assert.equal(wordTime(scene, '벌이'), 2.5);
+  assert.ok(wordTime(scene, '세 가지') > 0.5 && wordTime(scene, '세 가지') < 1.5);
+  assert.equal(wordTime(scene, '없음'), null);
+});
+
+test('지도: 핀은 화면 고정 위치, 나라를 찾아 확대 배율을 정한다', () => {
+  const m = mapSvg({ lat: 25.74, lon: 32.6, width: 1080, height: 1920 });
+  assert.equal(m.country, 'Egypt');
+  assert.deepEqual(m.pin, { x: 540, y: Math.round(1920 * 0.42) });
+  assert.ok(m.zoom >= 1.6 && m.zoom <= 6);
+  assert.match(m.svg, /class="hl"/);
+  const sea = mapSvg({ lat: 0, lon: -140, width: 1920, height: 1080 });
+  assert.equal(sea.country, null, '바다 한가운데면 강조할 나라 없음');
+});
+
+test('장면 HTML: 사진·지도·연출·자막과 효과음 시점을 만든다', () => {
+  const scene = {
+    narration: '이집트 왕들의 계곡, 3천 년 된 꿀이에요.', highlight: ['3천 년'],
+    voice: { durationSec: 4, cues: [{ text: '이집트 왕들의 계곡', start: 0, end: 1.8 }, { text: '3천 년 된 꿀이에요', start: 1.9, end: 4 }] },
+    shots: [
+      { id: 'a', block: 'map', map: { lat: 25.74, lon: 32.6, label: '왕들의 계곡' }, overlay: null, at: '왕들의', frames: 57, startSec: 0, durationSec: 1.9 },
+      { id: 'b', block: 'photo', camera: 'push-in', photo: { path: '/tmp/x.jpg' }, overlay: { type: 'count', value: 3000, unit: '년', label: '' }, at: '3천 년', frames: 63, startSec: 1.9, durationSec: 2.1 },
+    ],
+  };
+  const { page, sfx } = sceneHtml(scene, 1, { W: 1080, H: 1920, t: { palette: {} }, offset: 10, total: 30, grain: '/tmp/g.png' });
+  assert.match(page, /class="mapwrap"/);
+  assert.match(page, /<em>3천 년<\/em>/);
+  assert.match(page, /--target:3000/);
+  assert.match(page, /class="flash"|class="whip"/);
+  const names = sfx.map(x => x[0]);
+  assert.ok(names.includes('whoosh') && names.includes('thud') && names.includes('tick'));
+});
+
+test('위키미디어: 자유 라이선스 사진만 고르고 출처를 설명란에 남긴다', async () => {
+  const pages = {
+    1: { title: 'File:Honey jar.jpg', index: 1, imageinfo: [{ thumburl: 'https://x/1.jpg', width: 2000, height: 1500, mime: 'image/jpeg', descriptionurl: 'https://commons/1', extmetadata: { LicenseShortName: { value: 'CC BY-SA 4.0' }, Artist: { value: '<a href="#">Kim</a>' }, ImageDescription: { value: '<p>Honey</p>' } } }] },
+    2: { title: 'File:Honey logo.png', index: 2, imageinfo: [{ thumburl: 'https://x/2.png', width: 2000, height: 1500, mime: 'image/png', extmetadata: { LicenseShortName: { value: 'CC0' } } }] },
+    3: { title: 'File:Honey shop.jpg', index: 3, imageinfo: [{ thumburl: 'https://x/3.jpg', width: 2000, height: 1500, mime: 'image/jpeg', extmetadata: { LicenseShortName: { value: 'All rights reserved' } } }] },
+    4: { title: 'File:Tiny honey.jpg', index: 4, imageinfo: [{ thumburl: 'https://x/4.jpg', width: 300, height: 200, mime: 'image/jpeg', extmetadata: { LicenseShortName: { value: 'Public domain' } } }] },
+  };
+  const srv = createServer((req, res) => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ query: { pages } })); });
+  await new Promise(r => srv.listen(0, '127.0.0.1', r));
+  process.env.YTS_COMMONS_API = `http://127.0.0.1:${srv.address().port}/w/api.php`;
+  try {
+    const { searchCommons } = await import('../lib/commons.mjs');
+    const found = await searchCommons('honey');
+    assert.deepEqual(found.map(c => c.title), ['Honey jar.jpg'], '로고, 비자유 라이선스, 너무 작은 사진은 뺀다');
+    assert.equal(found[0].artist, 'Kim');
+  } finally { srv.close(); delete process.env.YTS_COMMONS_API; }
+  const lines = creditLines([{ shots: [{ photo: { credit: { title: 'Honey jar.jpg', artist: 'Kim', license: 'CC BY-SA 4.0', page: 'https://commons/1' } } }, { photo: { credit: { title: 'Honey jar.jpg', page: 'https://commons/1', license: 'x' } } }] }]);
+  assert.equal(lines.split('\n').length, 2, '같은 사진은 한 번만 표기');
+  assert.match(lines, /Kim \(CC BY-SA 4\.0\) https:\/\/commons\/1/);
+});

@@ -1,5 +1,5 @@
 import { createServer } from 'node:http';
-import { createReadStream, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, createReadStream, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { extname, join, normalize, relative, resolve, sep } from 'node:path';
 import { ROOT, dataDir, projectDir } from './lib/paths.mjs';
 import { loadTemplates, templateSummary, FORMATS } from './lib/templates.mjs';
@@ -45,7 +45,7 @@ function view(p) {
   if (!p) return p;
   const scenes = (p.data.scenes || []).map(s => ({
     ...s,
-    shots: (s.shots || []).map(sh => ({ ...sh, visual: sh.visual && { kind: sh.visual.kind, warnings: sh.visual.warnings || [], url: mediaUrl(p.id, sh.visual.posterPath || sh.visual.assetPath), clipUrl: sh.visual.kind === 'motion' ? mediaUrl(p.id, sh.visual.assetPath) : null } })),
+    shots: (s.shots || []).map(sh => ({ ...sh, photo: sh.photo && { source: sh.photo.source, credit: sh.photo.credit || null, warnings: sh.photo.warnings || [], url: mediaUrl(p.id, sh.photo.path) }, visual: sh.visual && { kind: sh.visual.kind, warnings: sh.visual.warnings || [], url: mediaUrl(p.id, sh.visual.posterPath || sh.visual.assetPath), clipUrl: sh.visual.kind === 'motion' ? mediaUrl(p.id, sh.visual.assetPath) : null } })),
     voice: s.voice && { durationSec: s.voice.durationSec, cues: s.voice.cues, url: mediaUrl(p.id, s.voice.audioPath) },
     visual: s.visual && { kind: s.visual.kind, locked: Boolean(s.visual.locked), warnings: s.visual.warnings || [], url: mediaUrl(p.id, s.visual.assetPath) },
   }));
@@ -158,6 +158,31 @@ async function api(req, res, url) {
     if (b.freshAngles) { p.data = { ...p.data, plan: undefined }; saveProject(p); }
     try { startJob(p.id, steps); } catch (e) { throw new HttpError(400, e.message); }
     return send(res, 202, view(getProject(p.id)));
+  }
+  if (sub === 'sample' && m === 'POST') {
+    // 완성된 영상을 "샘플 비교"에 올린다. 같은 주제의 손 샘플과 나란히 비교하는 용도.
+    if (!p.data.render?.path || !existsSync(p.data.render.path)) throw new HttpError(400, '렌더가 끝난 뒤에 올릴 수 있습니다.');
+    const b = await readJson(req);
+    const groupId = String(b.group || 'auto').replace(/[^a-z0-9-]/gi, '').slice(0, 40) || 'auto';
+    mkdirSync(samplesDir(), { recursive: true });
+    const file = `project-${p.id}-${Date.now()}.mp4`;
+    copyFileSync(p.data.render.path, join(samplesDir(), file));
+    const thumb = p.data.package?.thumbnailPath;
+    const poster = thumb && existsSync(thumb) ? file.replace(/\.mp4$/, '.jpg') : null;
+    if (poster) copyFileSync(thumb, join(samplesDir(), poster));
+    const listFile = join(samplesDir(), 'samples.json');
+    let groups = [];
+    try { groups = existsSync(listFile) ? JSON.parse(readFileSync(listFile, 'utf8')) : []; } catch { groups = []; }
+    let g = groups.find(x => x.id === groupId);
+    if (!g) {
+      g = { id: groupId, title: String(b.title || '자동 생성 영상').slice(0, 80), description: '왼쪽은 장면마다 손으로 연출한 기준 샘플, 나머지는 사이트에서 자동으로 만든 영상입니다.', createdAt: new Date().toISOString().slice(0, 10), items: [] };
+      if (existsSync(join(samplesDir(), 'honey-melo.mp4'))) g.items.push({ file: 'honey-melo.mp4', poster: 'honey-melo.jpg', label: '기준: 손으로 만든 샘플', note: '장면별 직접 연출 · MeloTTS' });
+      groups.unshift(g);
+    }
+    const tpl = loadTemplates().get(p.templateId);
+    g.items.push({ file, ...(poster ? { poster } : {}), label: String(b.label || `자동: ${p.data.title || p.topic}`).slice(0, 60), note: `${tpl?.name || p.templateId} · ${p.format === 'short' ? '숏폼' : '롱폼'} · ${Math.round(p.data.render.durationSec)}초 · ${new Date().toISOString().slice(0, 16).replace('T', ' ')}` });
+    writeFileSync(listFile, JSON.stringify(groups, null, 2));
+    return send(res, 200, { ok: true, group: groupId });
   }
   if (sub === 'angle' && m === 'POST') {
     notRunning(p);

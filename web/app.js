@@ -11,6 +11,7 @@ const DEVICE_LABELS = {
   hook: '훅', 'open-loop': '열린 고리', payoff: '보상', 'pattern-interrupt': '전환', stakes: '판돈', specificity: '구체성',
   contrast: '대비', preview: '미리보기', rehook: '리훅', cliffhanger: '끊기', 'loop-ending': '루프 엔딩', cta: '행동 요청',
 };
+const OVERLAY_LABELS = { count: '카운트', icons: '아이콘', stamp: '도장', title: '제목', compare: '비교', list: '목록', rank: '순위' };
 const MOTION_LABELS = { title: '제목', number: '숫자', list: '목록', compare: '비교', bar: '그래프', rank: '순위', quote: '인용', timeline: '연표' };
 const SCORE_LABELS = { hook: '훅', curiosity: '궁금증', specificity: '구체성', pacing: '속도·전환', payoff: '보상', spoken: '입말', accuracy: '사실 신중' };
 const STATUS_LABELS = { idle: '대기', running: '작업 중', error: '오류', done: '완료' };
@@ -252,7 +253,7 @@ function renderProject() {
   const busy = p.running;
   const scenes = p.data.scenes || [];
   const total = scenes.reduce((a, s) => a + (s.voice?.durationSec || 0), 0);
-  const warnings = [...new Set(scenes.flatMap(s => [...(s.visual?.warnings || []), ...(s.shots || []).flatMap(sh => sh.visual?.warnings || [])]))];
+  const warnings = [...new Set(scenes.flatMap(s => [...(s.visual?.warnings || []), ...(s.shots || []).flatMap(sh => [...(sh.visual?.warnings || []), ...(sh.photo?.warnings || [])])]))];
   $('#main').innerHTML = `
     <div class="row" style="justify-content:space-between">
       <div style="flex:1;min-width:240px">
@@ -359,8 +360,8 @@ function sceneHtml(p, s, busy) {
       </div>
       ${s.shots?.length ? `<div class="shots">${s.shots.map(sh => `
         <div class="shot ${sh.frames === 0 ? 'unused' : ''}" title="${esc([sh.prompt, sh.camera].filter(Boolean).join(' · '))}">
-          ${sh.visual?.clipUrl ? `<video src="${esc(sh.visual.clipUrl)}" poster="${esc(sh.visual.url)}" muted loop playsinline preload="none" onmouseenter="this.play()" onmouseleave="this.pause()"></video>` : sh.visual?.url ? `<img src="${esc(sh.visual.url)}" alt="">` : '<div class="ph"></div>'}
-          <small>${sh.kind === 'card' ? `카드 ${esc(sh.text)}` : sh.kind === 'motion' ? `모션 ${esc(MOTION_LABELS[sh.layout] || sh.layout || '')}` : '그림'}${sh.durationSec ? ` · ${sh.durationSec.toFixed(1)}초` : ''}</small>
+          ${sh.photo?.url ? `<img src="${esc(sh.photo.url)}" alt="" title="${esc(sh.photo.credit ? `${sh.photo.credit.title} (${sh.photo.credit.license})` : sh.photo.source)}">` : sh.block === 'map' ? '<div class="ph map">🗺️</div>' : sh.visual?.clipUrl ? `<video src="${esc(sh.visual.clipUrl)}" poster="${esc(sh.visual.url)}" muted loop playsinline preload="none" onmouseenter="this.play()" onmouseleave="this.pause()"></video>` : sh.visual?.url ? `<img src="${esc(sh.visual.url)}" alt="">` : '<div class="ph"></div>'}
+          <small>${sh.block ? `${sh.block === 'map' ? `지도 ${esc(sh.map?.label || '')}` : { ai: 'AI', commons: '위키', upload: '올림', plain: '단색' }[sh.photo?.source] || '사진'}${sh.overlay ? ` · ${esc(OVERLAY_LABELS[sh.overlay.type] || sh.overlay.type)}` : ''}` : sh.kind === 'card' ? `카드 ${esc(sh.text)}` : sh.kind === 'motion' ? `모션 ${esc(MOTION_LABELS[sh.layout] || sh.layout || '')}` : '그림'}${sh.durationSec ? ` · ${sh.durationSec.toFixed(1)}초` : ''}</small>
         </div>`).join('')}</div>` : ''}
       <div class="row" style="margin-top:6px">
         ${s.voice?.url ? `<audio controls preload="none" src="${esc(s.voice.url)}"></audio>` : ''}
@@ -375,7 +376,7 @@ function resultHtml(p) {
   if (!r && !k) return '';
   return `
   <div class="result">
-    <div>${r?.url ? `<video controls src="${esc(r.url)}"></video><div class="row" style="margin-top:6px"><a href="${esc(r.url)}" download="ytstudio-${p.id}.mp4"><button class="small">MP4 내려받기</button></a><span class="muted">${r.width}×${r.height} · ${fmtSec(r.durationSec)}${r.music ? ' · BGM' : ''}</span></div>` : '<div class="muted">렌더 전입니다.</div>'}</div>
+    <div>${r?.url ? `<video controls src="${esc(r.url)}"></video><div class="row" style="margin-top:6px"><a href="${esc(r.url)}" download="ytstudio-${p.id}.mp4"><button class="small">MP4 내려받기</button></a><button class="small" data-to-sample>샘플 비교에 올리기</button><span class="muted">${r.width}×${r.height} · ${fmtSec(r.durationSec)}${r.music ? ' · BGM' : ''}</span></div>` : '<div class="muted">렌더 전입니다.</div>'}</div>
     <div class="pkg">${k ? `
       <h3>제목 후보</h3><ul>${k.titles.map(t => `<li>${esc(t)} <button class="small" data-copy="${esc(t)}">복사</button></li>`).join('')}</ul>
       <h3>설명</h3><textarea rows="4" readonly>${esc(k.description)}</textarea>
@@ -459,6 +460,11 @@ document.addEventListener('click', async e => {
       renderProject(); return schedulePoll();
     }
     if (el.dataset.steps) return run({ steps: el.dataset.steps.split(',') });
+    if (el.hasAttribute('data-to-sample')) {
+      const r = await api(`/projects/${state.current.id}/sample`, { method: 'POST', body: { group: 'auto', title: '자동 생성 영상 (손 샘플과 비교)' } });
+      el.textContent = '올렸습니다'; el.disabled = true;
+      return r;
+    }
     if (el.dataset.copy) { await navigator.clipboard.writeText(el.dataset.copy); el.textContent = '복사됨'; return; }
     const sceneEl = el.closest('[data-scene]');
     if (sceneEl && el.dataset.redo) {

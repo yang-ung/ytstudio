@@ -169,5 +169,6 @@
     "image",
     "motion",
     "card"
-  ]
+  ],
+  "style": "doc"
 }

@@ -5,10 +5,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const dir = mkdtempSync(join(tmpdir(), 'yts-studio-'));
-Object.assign(process.env, { YTS_DATA_DIR: dir, YTS_LLM: 'mock', YTS_IMAGE: 'none', YTS_TTS: 'say', YTS_RENDER_SCALE: '0.25', YTS_MUSIC_DIR: join(dir, 'no-music') });
+Object.assign(process.env, { YTS_DATA_DIR: dir, YTS_LLM: 'mock', YTS_IMAGE: 'none', YTS_TTS: 'say', YTS_PHOTO_SOURCE: 'none', YTS_RENDER_SCALE: '0.25', YTS_MUSIC_DIR: join(dir, 'no-music') });
 const { createApp } = await import('../server.mjs');
 const { probe } = await import('../lib/proc.mjs');
 const { closeDb } = await import('../lib/db.mjs');
+const { closeComposeBrowser } = await import('../lib/compose.mjs');
+const { closeMotionBrowser } = await import('../lib/motion.mjs');
 
 let server, base;
 before(async () => {
@@ -16,7 +18,7 @@ before(async () => {
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${server.address().port}`;
 });
-after(() => { server.close(); closeDb(); });
+after(async () => { server.close(); closeDb(); await closeComposeBrowser(); await closeMotionBrowser(); });
 
 const call = async (path, opts = {}) => {
   const res = await fetch(base + path, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers }, body: opts.body && typeof opts.body !== 'string' && !(opts.body instanceof Uint8Array) ? JSON.stringify(opts.body) : opts.body });
@@ -54,10 +56,12 @@ test('숏폼 한 편을 대본부터 패키징까지 만들고, 장면 수정이
   const p = await waitIdle(created.body.id);
   assert.equal(p.status, 'done', p.error);
   assert.equal(p.data.scenes.length, 8);
-  assert.ok(p.data.scenes.every(s => s.voice.durationSec > 0 && s.voice.url && s.shots.some(sh => sh.visual?.url)));
+  assert.ok(p.data.scenes.every(s => s.voice.durationSec > 0 && s.voice.url && s.shots.some(sh => sh.photo?.url || sh.block === 'map')));
+  assert.ok(p.data.scenes.some(s => s.shots.some(sh => sh.block === 'map')), '다큐 스타일 지도 샷');
+  assert.equal(p.data.render.style, 'doc');
   assert.equal(p.data.plan.angles.length, 5);
   assert.ok(p.data.review.scores.hook);
-  assert.ok(p.data.scenes.some(s => s.shots.some(sh => sh.visual?.warnings.length)), '이미지 생성이 없으면 카드로 대체했다는 안내가 남는다');
+  assert.ok(p.data.scenes.some(s => s.shots.some(sh => sh.photo?.warnings.length)), '사진을 못 구하면 단색 배경을 썼다는 안내가 남는다');
   const total = p.data.scenes.reduce((a, s) => a + s.voice.durationSec, 0);
   const video = await probe(join(dir, 'projects', String(p.id), 'render', 'final.mp4'));
   assert.deepEqual([video.video.width, video.video.height], [270, 480]);
@@ -146,4 +150,18 @@ test('주제 찾기: Google 트렌드를 읽고, 고른 트렌드로 주제를 �
     assert.ok(topics.body.every(x => x.templateId === 'info-explainer' && x.format === 'long'));
     assert.equal((await call('/api/topics', { method: 'POST', body: { templateId: 'nope' } })).status, 400);
   } finally { feed.close(); delete process.env.YTS_TRENDS_RSS_URL; clearTrendCache(); }
+});
+
+test('완성된 영상을 샘플 비교에 올린다', async () => {
+  const list = (await call('/api/projects')).body;
+  const done = list.find(x => x.status === 'done');
+  assert.ok(done, '완료된 프로젝트가 있어야 한다');
+  const r = await call(`/api/projects/${done.id}/sample`, { method: 'POST', body: { group: 'auto' } });
+  assert.equal(r.status, 200);
+  const groups = (await call('/api/samples')).body;
+  const g = groups.find(x => x.id === 'auto');
+  assert.ok(g.items.length >= 1);
+  assert.match(g.items.at(-1).label, /^자동:/);
+  const pending = (await call('/api/projects', { method: 'POST', body: { templateId: 'quiz', format: 'short', topic: 'x', autoRun: false } })).body;
+  assert.equal((await call(`/api/projects/${pending.id}/sample`, { method: 'POST', body: {} })).status, 400);
 });

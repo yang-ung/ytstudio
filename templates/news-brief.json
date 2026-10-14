@@ -144,5 +144,6 @@
     "motion",
     "card",
     "image"
-  ]
+  ],
+  "style": "doc"
 }

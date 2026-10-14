@@ -41,6 +41,30 @@ export function mockGenerate({ task, context }) {
     const { slots, format } = context;
     return { promise: '핵심을 끝까지 정리한다', loops: [{ id: 'L1', question: '진짜 이유는?' }], beats: slots.map((s, i) => ({ i, ...beatFor(s, i, slots, format) })) };
   }
+  if (task === 'pickImage') return { index: 0 };
+  if (task === 'script' && context.kinds?.[0] === 'doc') {
+    const { topic, slots, indices, rules } = context;
+    const overlays = [
+      { type: 'count', value: 3000, unit: '년', label: '된 꿀' },
+      { type: 'icons', items: [{ emoji: '💧', label: '수분' }, { emoji: '🍋', label: '산성' }, { emoji: '🐝', label: '효소', mystery: true }], revealAt: '구체적' },
+      { type: 'stamp', text: '딱 하나', sub: '예외' },
+      { type: 'none' },
+    ];
+    return {
+      scenes: indices.map(i => {
+        const s = slots[i];
+        const narration = (ROLE_TEXT[s.role] || ((t, x) => `${x.index}번째, ${t}의 핵심은 생각보다 구체적이에요.`))(topic, s);
+        const n = Math.max(1, Math.round(s.sec / rules.shotEverySec));
+        const word = narration.split(' ')[1] || narration.split(' ')[0];
+        return {
+          i, narration, highlight: [word],
+          shots: Array.from({ length: n }, (_, k) => (k === 1 && i % 3 === 1
+            ? { block: 'map', map: { lat: 25.74, lon: 32.6, label: '왕들의 계곡', sub: '이집트 룩소르 근처' }, overlay: { type: 'none' }, at: word }
+            : { block: 'photo', camera: ['push-in', 'pull-out', 'pan-left'][k % 3], image: { query: 'honey jar', prompt: `${topic} 장면` }, tag: k === 0 ? '고대 이집트' : '', overlay: overlays[(i + k) % overlays.length], at: word })),
+        };
+      }),
+    };
+  }
   if (task === 'script') {
     const { topic, slots, indices, rules } = context;
     return {

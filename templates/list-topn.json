@@ -137,5 +137,6 @@
     "motion",
     "image",
     "card"
-  ]
+  ],
+  "style": "doc"
 }
