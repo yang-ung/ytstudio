@@ -114,3 +114,15 @@ test('큰 숫자: 소수·범위는 그대로 띄우고, 긴 글자는 화면 �
   assert.equal(fitSize('3000년', 1080, 230), 230);
   assert.match(overlayHtml(normalizeDocShot({ overlay: { type: 'count', value: 12, unit: '개월 미만' } }, 'x', 'a').overlay, { t0: 1, end: 4 }).html, /font-size:1\d\dpx/);
 });
+
+test('지도 샷은 연출 대신 지명 카드(순위 포함), 시간 메모 꼬리표는 버린다', async () => {
+  const { normalizeDocShot } = await import('../lib/blocks.mjs');
+  const m = normalizeDocShot({ block: 'map', map: { lat: 11.35, lon: 142.2, label: '마리아나 해구' }, overlay: { type: 'rank', rank: '1', name: '마리아나 해구' }, tag: '00:39-00:48 · 각 샷 약 3초' }, 'x', 'a');
+  assert.equal(m.overlay, null);
+  assert.equal(m.map.label, '1위 · 마리아나 해구');
+  assert.equal(m.tag, '');
+  assert.equal(normalizeDocShot({ tag: '0~3초' }, 'x', 'a').tag, '');
+  assert.equal(normalizeDocShot({ tag: '고대 이집트' }, 'x', 'a').tag, '고대 이집트');
+  const { mapSvg } = await import('../lib/mapsvg.mjs');
+  assert.equal(mapSvg({ lat: 11.35, lon: 142.2, width: 1080, height: 1920 }).zoom, 1.25, '바다는 덜 확대');
+});
