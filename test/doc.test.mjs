@@ -164,3 +164,17 @@ test('reuse 샷은 앞 사진 샷의 그림을 이어 쓴다(이미지를 새로
   assert.equal(shots[1].photo.path, shots[0].photo.path);
   assert.equal(shots[1].photo.reused, 's1-1');
 });
+
+test('가리키기: 대상을 화면 위쪽에 두고, 동그라미는 사진 속 같은 자리에 그린다', async () => {
+  const { pointGeom, pointHtml } = await import('../lib/compose.mjs');
+  const { normalizeDocShot } = await import('../lib/blocks.mjs');
+  const sh = normalizeDocShot({ overlay: { type: 'point', target: '번개 끝', label: '한 걸음 약 50m' } }, 'x', 'a');
+  assert.equal(sh.overlay.type, 'point');
+  sh.photo = { path: '/x.png', w: 1024, h: 1536 };
+  sh.overlay.box = { x0: 0.46, y0: 0.5, x1: 0.56, y1: 0.6 };
+  const g = pointGeom(sh, { W: 1080, H: 1920 }, '50% 50%');
+  const cy = g.oy + 0.55 * g.rh - 1920 * 0.08; // 화면 기준 대상 중심 높이
+  assert.ok(Math.abs(cy / 1920 - 0.4) < 0.03, `대상 중심이 화면 40% 근처: ${(cy / 1920).toFixed(2)}`);
+  assert.match(pointHtml(sh, { W: 1080, H: 1920, t0: 1, accent: '#ffd23f' }), /한 걸음 약 50m/);
+  assert.equal(pointHtml({ ...sh, overlay: { ...sh.overlay, box: undefined } }, { W: 1080, H: 1920, t0: 1, accent: '#fff' }), '', '위치를 못 찾았으면 그리지 않는다');
+});

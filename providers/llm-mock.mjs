@@ -42,6 +42,7 @@ export function mockGenerate({ task, context }) {
     return { promise: '핵심을 끝까지 정리한다', loops: [{ id: 'L1', question: '진짜 이유는?' }], beats: slots.map((s, i) => ({ i, ...beatFor(s, i, slots, format) })) };
   }
   if (task === 'pickImage') return { index: 0 };
+  if (task === 'locate') return { found: true, box: [0.3, 0.35, 0.6, 0.55] };
   if (task === 'research') return { facts: [{ fact: `${context.topic}에 관한 예시 사실`, source: '예시 출처', url: 'https://example.org/fact' }], caveats: [] };
   if (task === 'visualQA') return { shots: context.moments.map((_, n) => ({ n, ok: n !== 0, problem: 'dark', note: '예시: 첫 화면이 어둡다', fixPrompt: '밝은 자연광의 꿀병 사진' })), overall: '예시 검수', score: 7 };
   if (task === 'script' && context.kinds?.[0] === 'doc') {
@@ -50,6 +51,7 @@ export function mockGenerate({ task, context }) {
       { type: 'count', value: 3000, unit: '년', label: '된 꿀' },
       { type: 'icons', items: [{ emoji: '💧', label: '수분' }, { emoji: '🍋', label: '산성' }, { emoji: '🐝', label: '효소', mystery: true }], revealAt: '구체적' },
       { type: 'stamp', text: '딱 하나', sub: '예외' },
+      { type: 'point', target: '꿀병 뚜껑', label: '여기가 핵심' },
       { type: 'none' },
     ];
     return {
