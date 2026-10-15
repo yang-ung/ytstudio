@@ -132,11 +132,15 @@ test('날짜변경선 근처 지도에도 이웃 육지와 기준 지명이 보�
   const m = mapSvg({ lat: -30, lon: -177, width: 1080, height: 1920, refs: [{ name: '뉴질랜드', lat: -41, lon: 174 }] });
   assert.match(m.svg, /뉴질랜드/);
   const { normalizeDocShot, overlayHtml } = await import('../lib/blocks.mjs');
-  const bars = normalizeDocShot({ overlay: { type: 'bars', unit: 'm', items: [{ label: '에베레스트', value: '8,849' }, { label: '챌린저 해연', value: 10935 }] } }, 'x', 'a').overlay;
-  assert.deepEqual(bars.items.map(x => x.value), [8849, 10935]);
+  const bars = normalizeDocShot({ overlay: { type: 'bars', unit: 'm', items: [{ label: '에베레스트', value: '4,000' }, { label: '챌린저 해연', value: 10000 }] } }, 'x', 'a').overlay;
+  assert.deepEqual(bars.items.map(x => x.value), [4000, 10000]);
   const html = overlayHtml(bars, { t0: 1, end: 4 }).html;
-  assert.match(html, /height:80\.9%/);
+  assert.match(html, /height:40\.0%/);
   assert.match(html, /height:100\.0%/);
+  assert.ok(!html.includes('bars cut'));
+  const close = overlayHtml(normalizeDocShot({ overlay: { type: 'bars', items: [{ label: 'a', value: 10057 }, { label: 'b', value: 10800 }] } }, 'x', 'a').overlay, { t0: 1, end: 4 }).html;
+  assert.match(close, /bars cut/, '비슷한 값은 아래를 잘라 차이를 보인다');
+  assert.match(close, /height:64\.8%/);
 });
 
 test('남반구 위도를 양수로 준 실수는 기준 지명으로 바로잡는다', async () => {
