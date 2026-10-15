@@ -307,6 +307,8 @@ function planHtml(p, busy) {
         ${a.why ? `<small class="muted">${esc(a.why)}</small>` : ''}
       </div>`).join('')}</div>
     ${plan.pickReason ? `<div class="muted" style="margin-top:6px">자동 선택 이유: ${esc(plan.pickReason)}</div>` : ''}
+    ${p.data.research?.facts?.length ? `<details style="margin-top:10px"><summary>조사 자료 ${p.data.research.facts.length}개 (웹 검색)</summary><ul>${p.data.research.facts.map(f => `<li>${esc(f.fact)} ${f.url ? `<a href="${esc(f.url)}" target="_blank" rel="noopener noreferrer" class="muted">${esc(f.source || '출처')}</a>` : ''}</li>`).join('')}</ul></details>` : ''}
+    ${p.data.researchWarning ? `<div class="note">${esc(p.data.researchWarning)}</div>` : ''}
   </div>`;
 }
 

@@ -135,6 +135,13 @@ test('날짜변경선 근처 지도에도 이웃 육지와 기준 지명이 보�
   const bars = normalizeDocShot({ overlay: { type: 'bars', unit: 'm', items: [{ label: '에베레스트', value: '8,849' }, { label: '챌린저 해연', value: 10935 }] } }, 'x', 'a').overlay;
   assert.deepEqual(bars.items.map(x => x.value), [8849, 10935]);
   const html = overlayHtml(bars, { t0: 1, end: 4 }).html;
-  assert.match(html, /--h:80\.9%/);
-  assert.match(html, /--h:100\.0%/);
+  assert.match(html, /height:80\.9%/);
+  assert.match(html, /height:100\.0%/);
+});
+
+test('남반구 위도를 양수로 준 실수는 기준 지명으로 바로잡는다', async () => {
+  const { normalizeDocShot, fixHemisphere } = await import('../lib/blocks.mjs');
+  const s = normalizeDocShot({ block: 'map', map: { lat: 29.5, lon: -176.5, label: '케르마데크', refs: [{ name: '뉴질랜드', lat: -38.5, lon: 176 }, { name: '통가', lat: -21.2, lon: -175.2 }] } }, 'x', 'a');
+  assert.equal(s.map.lat, -29.5);
+  assert.equal(fixHemisphere(11.35, 142.2, [{ lat: 13.4, lon: 144.8 }]), 11.35, '맞는 좌표는 그대로');
 });

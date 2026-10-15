@@ -12,8 +12,8 @@ export function extractJson(text) {
 const codexLLM = {
   name: 'openai(ChatGPT 로그인)',
   get model() { return CODEX_MODEL(); },
-  async generateJSON({ instructions, prompt, images = [] }) {
-    const text = outputText(await codexResponses({ instructions: `${instructions}\n반드시 JSON 객체 하나만 출력한다.`, input: userMessage(prompt, images) }));
+  async generateJSON({ instructions, prompt, images = [], tools }) {
+    const text = outputText(await codexResponses({ instructions: `${instructions}\n반드시 JSON 객체 하나만 출력한다.`, input: userMessage(prompt, images), ...(tools ? { tools } : {}) }));
     return extractJson(text);
   },
 };
