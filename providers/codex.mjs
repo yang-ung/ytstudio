@@ -1,17 +1,27 @@
 import { codexCredentials, CODEX_BASE_URL } from './codex-auth.mjs';
 
-export const CODEX_MODEL = () => process.env.YTS_CODEX_MODEL || 'gpt-5.5';
+// ChatGPT 계정이 쓸 수 있는 모델은 바뀔 수 있다. 거부되면 다음 후보로 넘어가고, 된 모델을 기억한다.
+const CANDIDATES = () => [...new Set([process.env.YTS_CODEX_MODEL, 'gpt-5.5', 'gpt-5.4', 'gpt-5.3-codex', 'gpt-5.2', 'gpt-5.1', 'gpt-5', 'gpt-5-codex'].filter(Boolean))];
+let workingModel = null;
+export const CODEX_MODEL = () => workingModel || CANDIDATES()[0];
 
 /** Responses API(스트리밍)를 호출하고 이벤트 목록을 돌려준다. */
 export async function codexResponses(body, { signal } = {}) {
   const { accessToken, accountId } = await codexCredentials();
   const headers = { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' };
   if (accountId) headers['chatgpt-account-id'] = accountId;
-  const res = await fetch(`${CODEX_BASE_URL}/responses`, {
-    method: 'POST', headers, signal,
-    body: JSON.stringify({ model: CODEX_MODEL(), store: false, stream: true, ...body }),
-  });
-  if (!res.ok) throw new Error(`OpenAI 호출 실패(${res.status}): ${(await res.text()).slice(0, 300)}`);
+  const order = workingModel ? [workingModel, ...CANDIDATES().filter(m => m !== workingModel)] : CANDIDATES();
+  let res, lastError = '';
+  for (const model of order) {
+    res = await fetch(`${CODEX_BASE_URL}/responses`, {
+      method: 'POST', headers, signal,
+      body: JSON.stringify({ model, store: false, stream: true, ...body }),
+    });
+    if (res.ok) { workingModel = model; break; }
+    lastError = (await res.text()).slice(0, 300);
+    if (!(res.status === 400 && /model.*not supported|unsupported model|does not exist/i.test(lastError))) break;
+  }
+  if (!res.ok) throw new Error(`OpenAI 호출 실패(${res.status}): ${lastError}`);
   const events = [];
   const decoder = new TextDecoder();
   let buffer = '';
