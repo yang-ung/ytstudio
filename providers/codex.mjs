@@ -50,7 +50,7 @@ export async function codexResponses(body, { signal } = {}) {
   return events;
 }
 
-export const userMessage = text => [{ type: 'message', role: 'user', content: [{ type: 'input_text', text }] }];
+export const userMessage = (text, images = []) => [{ type: 'message', role: 'user', content: [{ type: 'input_text', text }, ...images.map(url => ({ type: 'input_image', image_url: url }))] }];
 
 export function outputText(events) {
   const deltas = events.filter(e => e.type === 'response.output_text.delta').map(e => e.delta).join('');

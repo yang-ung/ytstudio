@@ -5,10 +5,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const dir = mkdtempSync(join(tmpdir(), 'yts-studio-'));
-Object.assign(process.env, { YTS_DATA_DIR: dir, YTS_LLM: 'mock', YTS_IMAGE: 'none', YTS_TTS: 'say', YTS_PHOTO_SOURCE: 'none', YTS_RENDER_SCALE: '0.25', YTS_MUSIC_DIR: join(dir, 'no-music') });
+Object.assign(process.env, { YTS_DATA_DIR: dir, YTS_LLM: 'mock', YTS_IMAGE: 'none', YTS_TTS: 'say', YTS_PHOTO_SOURCE: 'none', YTS_QA_ROUNDS: '0', YTS_RENDER_SCALE: '0.25', YTS_MUSIC_DIR: join(dir, 'no-music') });
 const { createApp } = await import('../server.mjs');
 const { probe } = await import('../lib/proc.mjs');
 const { closeDb } = await import('../lib/db.mjs');
+const { waitAllJobs } = await import('../lib/pipeline.mjs');
 const { closeComposeBrowser } = await import('../lib/compose.mjs');
 const { closeMotionBrowser } = await import('../lib/motion.mjs');
 
@@ -18,14 +19,14 @@ before(async () => {
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${server.address().port}`;
 });
-after(async () => { server.close(); closeDb(); await closeComposeBrowser(); await closeMotionBrowser(); });
+after(async () => { await waitAllJobs(); server.close(); closeDb(); await closeComposeBrowser(); await closeMotionBrowser(); });
 
 const call = async (path, opts = {}) => {
   const res = await fetch(base + path, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers }, body: opts.body && typeof opts.body !== 'string' && !(opts.body instanceof Uint8Array) ? JSON.stringify(opts.body) : opts.body });
   return { status: res.status, body: await res.json().catch(() => null) };
 };
 async function waitIdle(id) {
-  for (let i = 0; i < 600; i++) {
+  for (let i = 0; i < 3000; i++) {
     const { body } = await call(`/api/projects/${id}`);
     if (!body.running) return body;
     await new Promise(r => setTimeout(r, 200));
@@ -36,7 +37,7 @@ async function waitIdle(id) {
 test('상태와 템플릿 목록을 돌려준다', async () => {
   const s = await call('/api/status');
   assert.equal(s.body.llm, 'mock(오프라인 예시)');
-  assert.deepEqual(s.body.steps, ['plan', 'script', 'voice', 'visuals', 'render', 'package']);
+  assert.deepEqual(s.body.steps, ['plan', 'script', 'voice', 'visuals', 'render', 'qa', 'package']);
   const t = await call('/api/templates');
   assert.ok(t.body.find(x => x.id === 'quiz').formats.short.scenes === 8);
 });
@@ -51,9 +52,13 @@ test('입력 검증: 주제, 형식, 자료 필수 템플릿', async () => {
 });
 
 test('숏폼 한 편을 대본부터 패키징까지 만들고, 장면 수정이 음성·렌더를 무효화한다', async () => {
+  process.env.YTS_QA_ROUNDS = '1'; // 이 테스트에서만 화면 검수까지 돈다
   const created = await call('/api/projects', { method: 'POST', body: { templateId: 'quiz', format: 'short', topic: '우주 상식' } });
   assert.equal(created.status, 201);
   const p = await waitIdle(created.body.id);
+  process.env.YTS_QA_ROUNDS = '0';
+  assert.equal(p.data.qa.rounds[0].fixed, 1, '예시 검수가 지적한 첫 샷을 다시 만들었다');
+  assert.ok(p.data.scenes[0].shots[0].photo.qaFix);
   assert.equal(p.status, 'done', p.error);
   assert.equal(p.data.scenes.length, 8);
   assert.ok(p.data.scenes.every(s => s.voice.durationSec > 0 && s.voice.url && s.shots.some(sh => sh.photo?.url || sh.block === 'map')));

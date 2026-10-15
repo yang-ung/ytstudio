@@ -45,7 +45,7 @@ function view(p) {
   if (!p) return p;
   const scenes = (p.data.scenes || []).map(s => ({
     ...s,
-    shots: (s.shots || []).map(sh => ({ ...sh, photo: sh.photo && { source: sh.photo.source, credit: sh.photo.credit || null, warnings: sh.photo.warnings || [], url: mediaUrl(p.id, sh.photo.path) }, visual: sh.visual && { kind: sh.visual.kind, warnings: sh.visual.warnings || [], url: mediaUrl(p.id, sh.visual.posterPath || sh.visual.assetPath), clipUrl: sh.visual.kind === 'motion' ? mediaUrl(p.id, sh.visual.assetPath) : null } })),
+    shots: (s.shots || []).map(sh => ({ ...sh, photo: sh.photo && { source: sh.photo.source, credit: sh.photo.credit || null, warnings: sh.photo.warnings || [], qaFix: sh.photo.qaFix || null, url: mediaUrl(p.id, sh.photo.path) }, visual: sh.visual && { kind: sh.visual.kind, warnings: sh.visual.warnings || [], url: mediaUrl(p.id, sh.visual.posterPath || sh.visual.assetPath), clipUrl: sh.visual.kind === 'motion' ? mediaUrl(p.id, sh.visual.assetPath) : null } })),
     voice: s.voice && { durationSec: s.voice.durationSec, cues: s.voice.cues, url: mediaUrl(p.id, s.voice.audioPath) },
     visual: s.visual && { kind: s.visual.kind, locked: Boolean(s.visual.locked), warnings: s.visual.warnings || [], url: mediaUrl(p.id, s.visual.assetPath) },
   }));

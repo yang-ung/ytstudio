@@ -42,6 +42,7 @@ export function mockGenerate({ task, context }) {
     return { promise: '핵심을 끝까지 정리한다', loops: [{ id: 'L1', question: '진짜 이유는?' }], beats: slots.map((s, i) => ({ i, ...beatFor(s, i, slots, format) })) };
   }
   if (task === 'pickImage') return { index: 0 };
+  if (task === 'visualQA') return { shots: context.moments.map((_, n) => ({ n, ok: n !== 0, problem: 'dark', note: '예시: 첫 화면이 어둡다', fixPrompt: '밝은 자연광의 꿀병 사진' })), overall: '예시 검수', score: 7 };
   if (task === 'script' && context.kinds?.[0] === 'doc') {
     const { topic, slots, indices, rules } = context;
     const overlays = [

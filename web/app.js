@@ -285,6 +285,7 @@ function renderProject() {
     ${resultHtml(p)}
     ${planHtml(p, busy)}
     ${reviewHtml(p)}
+    ${qaHtml(p)}
     <div class="section"><h3>장면 ${scenes.length}개</h3>
       <div class="scenes">${scenesHtml(p, busy) || '<div class="muted">대본을 만드는 중입니다.</div>'}</div>
     </div>`;
@@ -307,6 +308,14 @@ function planHtml(p, busy) {
       </div>`).join('')}</div>
     ${plan.pickReason ? `<div class="muted" style="margin-top:6px">자동 선택 이유: ${esc(plan.pickReason)}</div>` : ''}
   </div>`;
+}
+
+function qaHtml(p) {
+  const q = p.data.qa;
+  if (!q?.rounds?.length) return '';
+  return `<div class="section"><h3>화면 검수</h3>${q.rounds.map((r, i) => `
+    <div class="note" style="background:var(--panel);color:var(--fg);border-color:var(--line)"><b>${i + 1}회차 · ${r.score}/10</b> · 샷 ${r.checked}개 확인 · 문제 ${r.issues.length}개 · 다시 만든 샷 ${r.fixed}개${r.overall ? `<br>${esc(r.overall)}` : ''}
+      ${r.issues.map(x => `<div class="muted" style="margin-top:4px">${esc(x.shotId)} — ${esc(x.note)}</div>`).join('')}</div>`).join('')}</div>`;
 }
 
 function reviewHtml(p) {

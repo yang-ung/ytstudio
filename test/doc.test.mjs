@@ -104,3 +104,13 @@ test('각도는 훅 점수가 가장 높은 것을 고르고, 너무 긴 장면�
   const long = [{ id: 's1', role: 'hook', narration: '가'.repeat(140), targetSec: 3, shots: [{}], beat: {} }];
   assert.ok(checkScript(long, t, 'short').some(c => c.code === 'scene-long'));
 });
+
+test('큰 숫자: 소수·범위는 그대로 띄우고, 긴 글자는 화면 폭에 맞춰 줄인다', async () => {
+  const { normalizeDocShot, overlayHtml, fitSize } = await import('../lib/blocks.mjs');
+  const split = normalizeDocShot({ overlay: { type: 'count', value: 3, unit: '.2~4.5', label: 'pH' } }, 'x', 'a').overlay;
+  assert.deepEqual([split.value, split.text], [null, '3.2~4.5'], '모델이 3과 .2~4.5로 나눠 보내도 합친다');
+  assert.ok(!overlayHtml(split, { t0: 1, end: 4 }).html.includes('--target'), '소수는 세지 않는다');
+  assert.ok(fitSize('12개월 미만', 1080, 230) < 230, '긴 글자는 줄인다');
+  assert.equal(fitSize('3000년', 1080, 230), 230);
+  assert.match(overlayHtml(normalizeDocShot({ overlay: { type: 'count', value: 12, unit: '개월 미만' } }, 'x', 'a').overlay, { t0: 1, end: 4 }).html, /font-size:1\d\dpx/);
+});
