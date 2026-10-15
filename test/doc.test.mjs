@@ -178,3 +178,13 @@ test('가리키기: 대상을 화면 위쪽에 두고, 동그라미는 사진 �
   assert.match(pointHtml(sh, { W: 1080, H: 1920, t0: 1, accent: '#ffd23f' }), /한 걸음 약 50m/);
   assert.equal(pointHtml({ ...sh, overlay: { ...sh.overlay, box: undefined } }, { W: 1080, H: 1920, t0: 1, accent: '#fff' }), '', '위치를 못 찾았으면 그리지 않는다');
 });
+
+test('드러내기 카메라는 첫 컷에 마스크 애니메이션을 붙이고, 제목 영역에 숨는 가리키기는 라벨만 띄운다', async () => {
+  const { sceneHtml } = await import('../lib/compose.mjs');
+  const scene = { narration: '번개가 뻗어요.', voice: { durationSec: 3, cues: [{ text: '번개가 뻗어요', start: 0, end: 3 }] },
+    shots: [{ id: 'a', block: 'photo', camera: 'reveal-down', photo: { path: '/x.png', w: 1024, h: 1536 }, overlay: { type: 'point', target: '맨 위', label: '구름 속', box: { x0: 0.4, y0: 0.0, x1: 0.6, y1: 0.04 } }, at: '', frames: 90, startSec: 0, durationSec: 3 }] };
+  const { page } = sceneHtml(scene, 1, { W: 1080, H: 1920, t: { palette: {} }, offset: 0, total: 3, grain: '/g.png', pinned: { lines: ['제목'], highlight: '' } });
+  assert.match(page, /class="cam reveal reveal-down"/);
+  assert.ok(!page.includes('class="ptr"'), '제목 밑에 숨는 대상은 동그라미를 그리지 않는다');
+  assert.match(page, /구름 속/);
+});
