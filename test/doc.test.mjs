@@ -126,3 +126,15 @@ test('지도 샷은 연출 대신 지명 카드(순위 포함), 시간 메모 �
   const { mapSvg } = await import('../lib/mapsvg.mjs');
   assert.equal(mapSvg({ lat: 11.35, lon: 142.2, width: 1080, height: 1920 }).zoom, 1.25, '바다는 덜 확대');
 });
+
+test('날짜변경선 근처 지도에도 이웃 육지와 기준 지명이 보이고, 비교 막대는 비율대로 그린다', async () => {
+  const { mapSvg } = await import('../lib/mapsvg.mjs');
+  const m = mapSvg({ lat: -30, lon: -177, width: 1080, height: 1920, refs: [{ name: '뉴질랜드', lat: -41, lon: 174 }] });
+  assert.match(m.svg, /뉴질랜드/);
+  const { normalizeDocShot, overlayHtml } = await import('../lib/blocks.mjs');
+  const bars = normalizeDocShot({ overlay: { type: 'bars', unit: 'm', items: [{ label: '에베레스트', value: '8,849' }, { label: '챌린저 해연', value: 10935 }] } }, 'x', 'a').overlay;
+  assert.deepEqual(bars.items.map(x => x.value), [8849, 10935]);
+  const html = overlayHtml(bars, { t0: 1, end: 4 }).html;
+  assert.match(html, /--h:80\.9%/);
+  assert.match(html, /--h:100\.0%/);
+});
