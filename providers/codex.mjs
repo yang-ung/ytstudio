@@ -1,7 +1,17 @@
+import { readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { codexCredentials, CODEX_BASE_URL } from './codex-auth.mjs';
 
 // ChatGPT 계정이 쓸 수 있는 모델은 바뀔 수 있다. 거부되면 다음 후보로 넘어가고, 된 모델을 기억한다.
-const CANDIDATES = () => [...new Set([process.env.YTS_CODEX_MODEL, 'gpt-5.5', 'gpt-5.4', 'gpt-5.3-codex', 'gpt-5.2', 'gpt-5.1', 'gpt-5', 'gpt-5-codex'].filter(Boolean))];
+// Codex 앱·CLI 설정(~/.codex/config.toml)의 model을 먼저 쓴다. 계정에 새 모델이 열리면 그쪽이 먼저 바뀐다.
+function codexConfiguredModel() {
+  try {
+    const text = readFileSync(join(process.env.CODEX_HOME || join(homedir(), '.codex'), 'config.toml'), 'utf8');
+    return text.match(/^\s*model\s*=\s*"([^"]+)"/m)?.[1] || null;
+  } catch { return null; }
+}
+const CANDIDATES = () => [...new Set([process.env.YTS_CODEX_MODEL, codexConfiguredModel(), 'gpt-5.5', 'gpt-5.4', 'gpt-5.3-codex', 'gpt-5.2', 'gpt-5.1', 'gpt-5', 'gpt-5-codex'].filter(Boolean))];
 let workingModel = null;
 export const CODEX_MODEL = () => workingModel || CANDIDATES()[0];
 
