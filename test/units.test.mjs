@@ -114,7 +114,7 @@ test('대본 엔진: 각도 → 설계 → 대본 → 검수·고쳐 쓰기 (오
   assert.ok(scenes.every(s => s.shots.length >= 1 && s.beat));
   assert.equal(scenes[3].chapter, 1);
   assert.match(scenes[0].narration, /3배/, '편집자 지적을 받은 첫 장면을 고쳐 썼다');
-  assert.equal(review.rounds.length, 1);
+  assert.equal(review.rounds.length, 2, '궁금증 3점이라 한 번 더 고쳐 쓴다');
   assert.ok(Object.keys(review.scores).length === 7);
   await assert.rejects(planAngles(loadTemplates().get('news-brief'), { format: 'short', topic: 'x', source: '' }), /자료/);
 });
