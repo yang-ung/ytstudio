@@ -149,3 +149,18 @@ test('남반구 위도를 양수로 준 실수는 기준 지명으로 바로잡�
   assert.equal(s.map.lat, -29.5);
   assert.equal(fixHemisphere(11.35, 142.2, [{ lat: 13.4, lon: 144.8 }]), 11.35, '맞는 좌표는 그대로');
 });
+
+test('reuse 샷은 앞 사진 샷의 그림을 이어 쓴다(이미지를 새로 만들지 않음)', async () => {
+  process.env.YTS_PHOTO_SOURCE = 'none';
+  const { mkdtempSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  process.env.YTS_DATA_DIR = mkdtempSync(join(tmpdir(), 'yts-reuse-'));
+  const { visualsAll } = await import('../lib/visuals.mjs');
+  const { normalizeDocShot } = await import('../lib/blocks.mjs');
+  const shots = [normalizeDocShot({ image: { prompt: '번개' } }, 'x', 's1-1'), normalizeDocShot({ image: { prompt: '번개 이어서', reuse: true } }, 'x', 's1-2')].map(s => ({ ...s, frames: 30 }));
+  const project = { format: 'short', data: { scenes: [{ id: 's1', narration: 'x', shots }] } };
+  await visualsAll(project, { palette: {} }, process.env.YTS_DATA_DIR);
+  assert.equal(shots[1].photo.path, shots[0].photo.path);
+  assert.equal(shots[1].photo.reused, 's1-1');
+});
