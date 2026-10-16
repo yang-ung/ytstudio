@@ -10,6 +10,7 @@ import { hasCodexLogin } from './providers/codex-auth.mjs';
 import { imageProvider } from './providers/image.mjs';
 import { getTTS } from './providers/tts.mjs';
 import { YT_CATEGORIES, googleTrends, suggestTopics, youtubePopular } from './lib/trends.mjs';
+import { DEFAULT_TOPICS, getEval, listEvals, startEval } from './lib/evals.mjs';
 import { COOKIE, allowLoginAttempt, authEnabled, checkInvite, checkPassword, clearLoginAttempts, cookieValue, issueSession, validSession } from './lib/auth.mjs';
 
 const PUBLIC_ORIGIN = process.env.YTS_PUBLIC_ORIGIN || '';
@@ -90,6 +91,22 @@ async function api(req, res, url) {
     return send(res, 200, { llm: llm.name, model: llm.model, codexLogin: hasCodexLogin(), image: imageProvider() ? 'openai(ChatGPT 로그인)' : '없음(카드로 대체)', tts: getTTS().name, voices, steps: STEPS, stepLabels: STEP_LABELS });
   }
   if (m === 'GET' && parts[0] === 'samples') return send(res, 200, listSamples());
+  if (parts[0] === 'evals') {
+    if (m === 'GET' && !parts[1]) return send(res, 200, { evals: listEvals(), defaultTopics: DEFAULT_TOPICS });
+    if (m === 'GET' && parts[1]) {
+      const ev = getEval(String(parts[1]).replace(/[^a-z0-9-]/gi, ''));
+      if (!ev) throw new HttpError(404, '없는 평가입니다.');
+      ev.items = ev.items.map(it => { const p = getProject(it.projectId); return { ...it, sheetUrl: p?.data.render?.sheetPath ? mediaUrl(p.id, p.data.render.sheetPath) : null, videoUrl: p?.data.render?.path ? mediaUrl(p.id, p.data.render.path) : null }; });
+      return send(res, 200, ev);
+    }
+    if (m === 'POST') {
+      const b = await readJson(req);
+      const topics = (Array.isArray(b.topics) && b.topics.length ? b.topics : DEFAULT_TOPICS).map(t => String(t).trim().slice(0, 200)).filter(Boolean).slice(0, 20);
+      const templateId = String(b.templateId || 'world-doc');
+      if (!loadTemplates().get(templateId)) throw new HttpError(400, '없는 템플릿입니다.');
+      return send(res, 201, startEval({ name: String(b.name || '').slice(0, 80), topics, templateId, format: b.format === 'long' ? 'long' : 'short', note: String(b.note || '').slice(0, 300) }));
+    }
+  }
   if (m === 'GET' && parts[0] === 'templates') return send(res, 200, [...loadTemplates().values()].map(templateSummary));
   if (m === 'GET' && parts[0] === 'trends') {
     const [google, youtube] = await Promise.allSettled([googleTrends(url.searchParams.get('geo') || 'KR'), youtubePopular({ categoryId: url.searchParams.get('category') || '' })]);

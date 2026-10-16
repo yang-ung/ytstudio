@@ -180,3 +180,17 @@ test('상단 고정 제목은 기획에서 정해지고, 화면에서 고치거�
   const off = await call(`/api/projects/${p.id}`, { method: 'PATCH', body: { pinned: { lines: [] } } });
   assert.equal(off.body.data.pinned, null);
 });
+
+test('평가: 여러 주제를 한 번에 만들고 지표와 모아보기를 모은다', async () => {
+  const started = await call('/api/evals', { method: 'POST', body: { name: '테스트 평가', topics: ['사해', '바이칼호'], note: '기준' } });
+  assert.equal(started.status, 201);
+  assert.equal(started.body.agg.total, 2);
+  let ev;
+  for (let i = 0; i < 1200; i++) { ev = (await call(`/api/evals/${started.body.id}`)).body; if (ev.agg.done + ev.agg.failed === 2 && !ev.agg.running) break; await new Promise(r => setTimeout(r, 300)); }
+  assert.equal(ev.agg.done, 2, JSON.stringify(ev.items.map(i => i.metrics?.error)));
+  assert.ok(ev.items.every(i => i.sheetUrl && i.videoUrl && i.metrics.durationSec > 0));
+  assert.ok(ev.agg.hook >= 1);
+  const list = (await call('/api/evals')).body;
+  assert.equal(list.evals[0].id, ev.id);
+  assert.equal(list.defaultTopics.length, 10);
+});

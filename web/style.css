@@ -121,3 +121,10 @@ a { color: inherit; text-decoration: none; }
 .shot .ph.map { display: grid; place-items: center; font-size: 22px; }
 .pinned-edit { display: grid; grid-template-columns: auto 1fr 1fr 140px; gap: 8px; align-items: center; margin-top: 8px; }
 @media (max-width: 760px) { .pinned-edit { grid-template-columns: 1fr; } }
+.evtable { width: 100%; border-collapse: collapse; font-size: 13px; }
+.evtable th, .evtable td { border-bottom: 1px solid var(--line); padding: 8px 6px; text-align: left; vertical-align: top; }
+.evtable th { color: var(--muted); font-weight: 600; white-space: nowrap; }
+.evtable tbody tr[data-eval] { cursor: pointer; }
+.evtable tbody tr[data-eval]:hover { background: var(--panel2); }
+.evitem { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; margin-top: 10px; }
+.evsheet { width: 100%; border-radius: 6px; margin-top: 6px; display: block; }

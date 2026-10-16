@@ -104,6 +104,63 @@ async function createProject(through) {
   } catch (e) { toast(e.message); }
 }
 
+/* ---------- 평가 ---------- */
+const EVAL_COLS = [['qaScore', '화면 검수'], ['qaIssues', '검수 지적'], ['hook', '훅'], ['curiosity', '궁금증'], ['payoff', '보상'], ['accuracy', '정확도'], ['durationSec', '길이(초)'], ['genMin', '생성(분)']];
+const LOWER_IS_BETTER = new Set(['qaIssues', 'genMin']);
+const fmtDelta = (k, v, base) => {
+  if (v == null || base == null) return '';
+  const d = +(v - base).toFixed(2);
+  if (!d) return '<small class="muted"> ±0</small>';
+  const good = LOWER_IS_BETTER.has(k) ? d < 0 : d > 0;
+  return `<small style="color:${k === 'durationSec' ? 'var(--muted)' : good ? 'var(--ok)' : 'var(--accent)'}"> ${d > 0 ? '+' : ''}${d}</small>`;
+};
+
+async function renderEvals() {
+  state.view = 'evals'; state.current = null; renderList();
+  const { evals, defaultTopics } = await api('/evals');
+  $('#main').innerHTML = `
+    <h2>평가</h2>
+    <div class="sub">고정 주제를 한 번에 만들어 점수·결함·시간을 비교합니다. 무언가 바꿀 때마다 실행해서 나아졌는지 숫자로 확인하세요.</div>
+    <div class="form" style="margin-top:0">
+      <div class="row"><input id="ev-name" placeholder="실행 이름 (예: 영상 API 도입 전 기준)" style="flex:1"><input id="ev-note" placeholder="메모 (무엇을 바꿨는지)" style="flex:1"></div>
+      <label for="ev-topics">주제 (한 줄에 하나, ${defaultTopics.length}개 기본)</label>
+      <textarea id="ev-topics" rows="5">${esc(defaultTopics.join('\n'))}</textarea>
+      <div class="row end" style="margin-top:8px"><span class="muted">2편씩 동시에 만듭니다. 10편이면 약 1시간.</span><button id="ev-start" class="primary">평가 실행</button></div>
+    </div>
+    <div class="section"><h3>실행 기록</h3>
+      <table class="evtable"><thead><tr><th>실행</th><th>완료</th>${EVAL_COLS.map(([, l]) => `<th>${l}</th>`).join('')}</tr></thead><tbody>
+      ${evals.map(e => `<tr data-eval="${esc(e.id)}"><td><b>${esc(e.name)}</b><br><small class="muted">${esc(e.createdAt.slice(0, 16).replace('T', ' '))} · ${esc(e.sha || '')}${e.note ? ` · ${esc(e.note)}` : ''}</small></td>
+        <td>${e.agg.done}/${e.agg.total}${e.agg.failed ? ` <small style="color:var(--accent)">실패 ${e.agg.failed}</small>` : ''}${e.agg.running ? ' <small class="muted">진행 중</small>' : ''}</td>
+        ${EVAL_COLS.map(([k]) => `<td>${e.agg[k] ?? '-'}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${EVAL_COLS.length + 2}" class="muted">아직 실행이 없습니다.</td></tr>`}
+      </tbody></table></div>`;
+  state.evalsList = evals;
+}
+
+async function renderEval(id, baseId = state.evalBase?.[id] || '') {
+  state.view = 'eval'; state.current = null; renderList();
+  const ev = await api(`/evals/${id}`);
+  const base = baseId ? state.evalsList?.find(e => e.id === baseId) : null;
+  $('#main').innerHTML = `
+    <div class="row" style="justify-content:space-between"><h2>${esc(ev.name)}</h2><button class="small" id="ev-back">← 평가 목록</button></div>
+    <div class="sub">${esc(ev.createdAt.slice(0, 16).replace('T', ' '))} · 코드 ${esc(ev.sha || '-')} · ${esc(ev.templateId)} ${ev.format === 'short' ? '숏폼' : '롱폼'}${ev.note ? ` · ${esc(ev.note)}` : ''}</div>
+    <div class="row"><span class="muted">비교 기준</span><select id="ev-base" style="width:auto"><option value="">없음</option>${(state.evalsList || []).filter(e => e.id !== id).map(e => `<option value="${esc(e.id)}" ${e.id === baseId ? 'selected' : ''}>${esc(e.name)} (${esc(e.sha || '')})</option>`).join('')}</select></div>
+    <table class="evtable" style="margin-top:10px"><thead><tr><th></th><th>완료</th>${EVAL_COLS.map(([, l]) => `<th>${l}</th>`).join('')}</tr></thead><tbody>
+      <tr><td><b>평균</b></td><td>${ev.agg.done}/${ev.agg.total}</td>${EVAL_COLS.map(([k]) => `<td>${ev.agg[k] ?? '-'}${base ? fmtDelta(k, ev.agg[k], base.agg[k]) : ''}</td>`).join('')}</tr>
+      ${base ? `<tr class="muted"><td>기준: ${esc(base.name)}</td><td>${base.agg.done}/${base.agg.total}</td>${EVAL_COLS.map(([k]) => `<td>${base.agg[k] ?? '-'}</td>`).join('')}</tr>` : ''}
+    </tbody></table>
+    <div class="section"><h3>영상별</h3>${ev.items.map(it => { const m = it.metrics || {}; return `
+      <div class="evitem">
+        <div class="row" style="justify-content:space-between"><div><b>${esc(it.topic)}</b> <span class="muted">${esc(m.title || '')}</span></div>
+          <div class="row"><span class="badge">${it.running ? '진행 중' : esc(STATUS_LABELS[m.status] || m.status || '')}</span><button class="small" data-open="${it.projectId}">열기</button></div></div>
+        ${m.error ? `<div class="alert">${esc(m.error)}</div>` : ''}
+        <div class="muted" style="margin:4px 0">${m.hook ? `훅: “${esc(m.hook)}” · ` : ''}${EVAL_COLS.map(([k, l]) => { const v = ['hook', 'curiosity', 'payoff', 'accuracy'].includes(k) ? m.scores?.[k] : m[k]; return `${l} ${v ?? '-'}`; }).join(' · ')} · 조사 ${m.research ?? 0}</div>
+        ${it.sheetUrl ? `<a href="${esc(it.videoUrl)}" target="_blank" rel="noopener"><img class="evsheet" src="${esc(it.sheetUrl)}" alt="모아보기" loading="lazy"></a>` : ''}
+      </div>`; }).join('')}</div>`;
+  $('#ev-base').addEventListener('change', e => { state.evalBase = { ...(state.evalBase || {}), [id]: e.target.value }; renderEval(id, e.target.value); });
+  clearTimeout(state.poll);
+  if (ev.agg.running || ev.agg.done + ev.agg.failed < ev.agg.total) state.poll = setTimeout(() => state.view === 'eval' && renderEval(id), 15000);
+}
+
 /* ---------- 샘플 비교 ---------- */
 async function renderSamples() {
   state.view = 'samples';
@@ -441,6 +498,8 @@ function pickFile() {
 /* ---------- 이벤트 ---------- */
 document.addEventListener('click', async e => {
   if (e.target.closest('a')) return;
+  const evRow = e.target.closest('tr[data-eval]');
+  if (evRow) return renderEval(evRow.dataset.eval);
   const pick = e.target.closest('[data-pick]');
   if (pick && !e.target.closest('button')) {
     const set = state.discover.selected;
@@ -453,6 +512,14 @@ document.addEventListener('click', async e => {
     if (el.id === 'new-btn') return renderNew();
     if (el.id === 'discover-btn') return renderDiscover();
     if (el.id === 'samples-btn') return renderSamples();
+    if (el.id === 'evals-btn' || el.id === 'ev-back') return renderEvals();
+    if (el.id === 'ev-start') {
+      if (!confirm('평가를 실행할까요? 주제마다 영상을 하나씩 만듭니다.')) return;
+      const topics = $('#ev-topics').value.split('\n').map(x => x.trim()).filter(Boolean);
+      const ev = await api('/evals', { method: 'POST', body: { name: $('#ev-name').value, note: $('#ev-note').value, topics } });
+      await loadProjects(); return renderEval(ev.id);
+    }
+    if (el.dataset.open) return openProject(Number(el.dataset.open));
     if (el.id === 'd-refresh') return renderDiscover(true);
     if (el.id === 'suggest') return suggest();
     if (el.dataset.dformat) { state.discover.format = el.dataset.dformat; return drawDiscover(); }
