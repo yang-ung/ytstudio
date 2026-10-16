@@ -11,6 +11,7 @@ import { imageProvider } from './providers/image.mjs';
 import { getTTS } from './providers/tts.mjs';
 import { YT_CATEGORIES, googleTrends, suggestTopics, youtubePopular } from './lib/trends.mjs';
 import { DEFAULT_TOPICS, getEval, listEvals, startEval } from './lib/evals.mjs';
+import { publicSettings, updateSettings } from './lib/settings.mjs';
 import { COOKIE, allowLoginAttempt, authEnabled, checkInvite, checkPassword, clearLoginAttempts, cookieValue, issueSession, validSession } from './lib/auth.mjs';
 
 const PUBLIC_ORIGIN = process.env.YTS_PUBLIC_ORIGIN || '';
@@ -46,7 +47,7 @@ function view(p) {
   if (!p) return p;
   const scenes = (p.data.scenes || []).map(s => ({
     ...s,
-    shots: (s.shots || []).map(sh => ({ ...sh, photo: sh.photo && { source: sh.photo.source, credit: sh.photo.credit || null, warnings: sh.photo.warnings || [], qaFix: sh.photo.qaFix || null, url: mediaUrl(p.id, sh.photo.path) }, visual: sh.visual && { kind: sh.visual.kind, warnings: sh.visual.warnings || [], url: mediaUrl(p.id, sh.visual.posterPath || sh.visual.assetPath), clipUrl: sh.visual.kind === 'motion' ? mediaUrl(p.id, sh.visual.assetPath) : null } })),
+    shots: (s.shots || []).map(sh => ({ ...sh, clip: sh.clip && { name: sh.clip.name, url: mediaUrl(p.id, sh.clip.path) }, photo: sh.photo && { source: sh.photo.source, credit: sh.photo.credit || null, warnings: sh.photo.warnings || [], qaFix: sh.photo.qaFix || null, url: mediaUrl(p.id, sh.photo.path) }, visual: sh.visual && { kind: sh.visual.kind, warnings: sh.visual.warnings || [], url: mediaUrl(p.id, sh.visual.posterPath || sh.visual.assetPath), clipUrl: sh.visual.kind === 'motion' ? mediaUrl(p.id, sh.visual.assetPath) : null } })),
     voice: s.voice && { durationSec: s.voice.durationSec, cues: s.voice.cues, url: mediaUrl(p.id, s.voice.audioPath) },
     visual: s.visual && { kind: s.visual.kind, locked: Boolean(s.visual.locked), warnings: s.visual.warnings || [], url: mediaUrl(p.id, s.visual.assetPath) },
   }));
@@ -89,6 +90,10 @@ async function api(req, res, url) {
     let voices = [];
     try { voices = await getTTS().voices(); } catch {}
     return send(res, 200, { llm: llm.name, model: llm.model, codexLogin: hasCodexLogin(), image: imageProvider() ? 'openai(ChatGPT 로그인)' : '없음(카드로 대체)', tts: getTTS().name, voices, steps: STEPS, stepLabels: STEP_LABELS });
+  }
+  if (parts[0] === 'settings') {
+    if (m === 'GET') return send(res, 200, publicSettings());
+    if (m === 'PUT') return send(res, 200, updateSettings(await readJson(req)));
   }
   if (m === 'GET' && parts[0] === 'samples') return send(res, 200, listSamples());
   if (parts[0] === 'evals') {

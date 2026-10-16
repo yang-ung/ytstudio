@@ -37,7 +37,7 @@ async function waitIdle(id) {
 test('상태와 템플릿 목록을 돌려준다', async () => {
   const s = await call('/api/status');
   assert.equal(s.body.llm, 'mock(오프라인 예시)');
-  assert.deepEqual(s.body.steps, ['plan', 'script', 'voice', 'visuals', 'render', 'qa', 'package']);
+  assert.deepEqual(s.body.steps, ['plan', 'script', 'voice', 'visuals', 'motion', 'render', 'qa', 'package']);
   const t = await call('/api/templates');
   assert.ok(t.body.find(x => x.id === 'quiz').formats.short.scenes === 8);
 });
@@ -193,4 +193,52 @@ test('평가: 여러 주제를 한 번에 만들고 지표와 모아보기를 �
   const list = (await call('/api/evals')).body;
   assert.equal(list.evals[0].id, ev.id);
   assert.equal(list.defaultTopics.length, 10);
+});
+
+test('설정: 키는 가려서 보여 주고, 영상화를 켜면 가짜 fal 서버의 영상이 샷에 들어간다', async () => {
+  const { statSync } = await import('node:fs');
+  const { createServer } = await import('node:http');
+  const { ffmpeg } = await import('../lib/proc.mjs');
+  const clip = join(dir, 'fake-clip.mp4');
+  await ffmpeg(['-f', 'lavfi', '-i', 'testsrc=size=270x480:rate=30:duration=3', '-pix_fmt', 'yuv420p', clip]);
+  const { readFileSync } = await import('node:fs');
+  let submitted = null;
+  const fal = createServer((req, res) => {
+    const base = `http://127.0.0.1:${fal.address().port}`;
+    if (req.method === 'POST') {
+      let b = ''; req.on('data', d => { b += d; }); req.on('end', () => {
+        submitted = { path: req.url, auth: req.headers.authorization, body: JSON.parse(b) };
+        res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ request_id: 'r1', status_url: `${base}/status`, response_url: `${base}/result` }));
+      });
+      return;
+    }
+    if (req.url === '/status') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ status: 'COMPLETED' })); }
+    if (req.url === '/result') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ video: { url: `${base}/clip.mp4` } })); }
+    res.writeHead(200, { 'Content-Type': 'video/mp4' }); res.end(readFileSync(clip));
+  });
+  await new Promise(r => fal.listen(0, '127.0.0.1', r));
+  process.env.YTS_FAL_QUEUE = `http://127.0.0.1:${fal.address().port}`;
+  try {
+    const put = await call('/api/settings', { method: 'PUT', body: { falKey: 'fal-secret-key-1234', video: { provider: 'fal', maxShots: 1 } } });
+    assert.equal(put.body.falKey, 'fal-…1234');
+    assert.equal(statSync(join(dir, 'settings.json')).mode & 0o777, 0o600);
+    assert.ok(!JSON.stringify((await call('/api/settings')).body).includes('secret'), '키 원문은 화면으로 보내지 않는다');
+    // 테스트는 사진을 찾지 않아 모두 단색 배경이라(영상화 대상 아님), 첫 장면에 사진을 올리고 음성부터 다시 만든다
+    const created = await call('/api/projects', { method: 'POST', body: { templateId: 'world-doc', format: 'short', topic: '사해', through: 'script' } });
+    await waitIdle(created.body.id);
+    const jpg = join(dir, 'up.jpg');
+    await ffmpeg(['-f', 'lavfi', '-i', 'testsrc=size=540x960', '-frames:v', '1', jpg]);
+    assert.equal((await call(`/api/projects/${created.body.id}/scenes/s1/upload`, { method: 'POST', body: new Uint8Array(readFileSync(jpg)), headers: { 'Content-Type': 'image/jpeg' } })).status, 200);
+    await call(`/api/projects/${created.body.id}/run`, { method: 'POST', body: { from: 'voice' } });
+    const p = await waitIdle(created.body.id);
+    assert.equal(p.status, 'done', p.error);
+    const clipped = p.data.scenes.flatMap(s => s.shots).filter(sh => sh.clip);
+    assert.equal(clipped.length, 1, '쇼츠당 영상 샷 1개');
+    assert.equal(submitted.auth, 'Key fal-secret-key-1234');
+    assert.match(submitted.path, /hailuo/);
+    assert.match(submitted.body.image_url, /^data:image\/jpeg;base64,/);
+  } finally {
+    fal.close(); delete process.env.YTS_FAL_QUEUE;
+    await call('/api/settings', { method: 'PUT', body: { falKey: '', video: { provider: 'none' } } });
+  }
 });

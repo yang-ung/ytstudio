@@ -23,10 +23,15 @@ export async function codexResponses(body, { signal } = {}) {
   const order = workingModel ? [workingModel, ...CANDIDATES().filter(m => m !== workingModel)] : CANDIDATES();
   let res, lastError = '';
   for (const model of order) {
-    res = await fetch(`${CODEX_BASE_URL}/responses`, {
-      method: 'POST', headers, signal,
-      body: JSON.stringify({ model, store: false, stream: true, ...body }),
-    });
+    for (let attempt = 0; attempt < 3; attempt++) { // 서버 일시 오류(5xx·429)는 잠깐 쉬고 다시 시도한다
+      res = await fetch(`${CODEX_BASE_URL}/responses`, {
+        method: 'POST', headers, signal,
+        body: JSON.stringify({ model, store: false, stream: true, ...body }),
+      });
+      if (!(res.status >= 500 || res.status === 429) || attempt === 2) break;
+      await res.text().catch(() => {});
+      await new Promise(r => setTimeout(r, 3000 * (attempt + 1) ** 2));
+    }
     if (res.ok) { workingModel = model; break; }
     lastError = (await res.text()).slice(0, 300);
     if (!(res.status === 400 && /model.*not supported|unsupported model|does not exist/i.test(lastError))) break;

@@ -104,6 +104,51 @@ async function createProject(through) {
   } catch (e) { toast(e.message); }
 }
 
+/* ---------- 설정 ---------- */
+async function renderSettings(msg = '') {
+  state.view = 'settings'; state.current = null; renderList();
+  const st = await api('/settings');
+  const models = st.models[st.video.provider] || [];
+  const known = models.some(m => m.id === st.video.model);
+  $('#main').innerHTML = `
+    <h2>설정</h2>
+    <div class="sub">API 키는 이 서버에만 저장되고(본인만 읽기), 화면에는 앞뒤 4자만 보입니다.</div>
+    ${msg ? `<div class="note" style="color:var(--ok);border-color:#2b5a46;background:#122a20">${esc(msg)}</div>` : ''}
+    <div class="form" style="margin-top:0">
+      <h3 style="margin:0 0 6px">API 키</h3>
+      <label for="set-fal">fal.ai 키 ${st.hasFal ? `<span class="badge">저장됨 ${esc(st.falKey)}</span>` : '<span class="badge">없음</span>'}</label>
+      <div class="row"><input id="set-fal" type="password" autocomplete="off" placeholder="${st.hasFal ? '바꾸려면 새 키 입력' : 'fal.ai 대시보드 → API Keys에서 발급'}" style="flex:1">${st.hasFal ? '<button class="small" data-clear="falKey">지우기</button>' : ''}</div>
+      <label for="set-gemini">Google Gemini API 키 (Veo 직접 사용 시) ${st.hasGemini ? `<span class="badge">저장됨 ${esc(st.geminiKey)}</span>` : '<span class="badge">없음</span>'}</label>
+      <div class="row"><input id="set-gemini" type="password" autocomplete="off" placeholder="${st.hasGemini ? '바꾸려면 새 키 입력' : 'Google AI Studio에서 발급'}" style="flex:1">${st.hasGemini ? '<button class="small" data-clear="geminiKey">지우기</button>' : ''}</div>
+    </div>
+    <div class="form">
+      <h3 style="margin:0 0 6px">영상 생성 (이미지 → 영상)</h3>
+      <div class="muted">켜면 쇼츠마다 움직임이 중요한 샷 몇 개만 AI 사진을 영상으로 바꿉니다. 실패한 샷은 사진 그대로 둡니다.</div>
+      <label for="set-provider">공급자</label>
+      <select id="set-provider"><option value="none" ${st.video.provider === 'none' ? 'selected' : ''}>끔 (사진만)</option><option value="fal" ${st.video.provider === 'fal' ? 'selected' : ''}>fal.ai</option><option value="gemini" ${st.video.provider === 'gemini' ? 'selected' : ''}>Google Gemini API (Veo)</option></select>
+      ${st.video.provider !== 'none' ? `
+      <label for="set-model">모델</label>
+      <select id="set-model">${models.map(m => `<option value="${esc(m.id)}" ${m.id === st.video.model ? 'selected' : ''}>${esc(m.name)} · ${esc(m.price)}</option>`).join('')}<option value="__custom" ${known ? '' : 'selected'}>직접 입력</option></select>
+      <input id="set-model-custom" placeholder="모델 주소 (예: fal-ai/...)" value="${known ? '' : esc(st.video.model)}" style="margin-top:6px;${known ? 'display:none' : ''}">` : ''}
+      <label for="set-max">쇼츠 한 편당 영상 샷 수</label>
+      <input id="set-max" type="number" min="0" max="8" value="${st.video.maxShots}" style="width:120px">
+      <div class="muted" style="margin-top:4px">${st.video.provider === 'fal' && st.video.model.includes('hailuo') ? `예상 비용: 쇼츠 1편 약 $${(0.19 * st.video.maxShots).toFixed(2)}` : '비용은 모델 요금 × 샷 수'}</div>
+    </div>
+    <div class="row end"><button id="set-save" class="primary">저장</button></div>`;
+  $('#set-provider').addEventListener('change', async e => { await api('/settings', { method: 'PUT', body: { video: { provider: e.target.value, model: (st.models[e.target.value] || [])[0]?.id } } }); renderSettings(); });
+  $('#set-model')?.addEventListener('change', e => { $('#set-model-custom').style.display = e.target.value === '__custom' ? '' : 'none'; });
+}
+
+async function saveSettings() {
+  const body = { video: { maxShots: Number($('#set-max').value) } };
+  if ($('#set-fal').value.trim()) body.falKey = $('#set-fal').value.trim();
+  if ($('#set-gemini').value.trim()) body.geminiKey = $('#set-gemini').value.trim();
+  const sel = $('#set-model');
+  if (sel) body.video.model = sel.value === '__custom' ? $('#set-model-custom').value.trim() : sel.value;
+  await api('/settings', { method: 'PUT', body });
+  renderSettings('저장했습니다.');
+}
+
 /* ---------- 평가 ---------- */
 const EVAL_COLS = [['qaScore', '화면 검수'], ['qaIssues', '검수 지적'], ['hook', '훅'], ['curiosity', '궁금증'], ['payoff', '보상'], ['accuracy', '정확도'], ['durationSec', '길이(초)'], ['genMin', '생성(분)']];
 const LOWER_IS_BETTER = new Set(['qaIssues', 'genMin']);
@@ -435,7 +480,7 @@ function sceneHtml(p, s, busy) {
       ${s.shots?.length ? `<div class="shots">${s.shots.map(sh => `
         <div class="shot ${sh.frames === 0 ? 'unused' : ''}" title="${esc([sh.prompt, sh.camera].filter(Boolean).join(' · '))}">
           ${sh.photo?.url ? `<img src="${esc(sh.photo.url)}" alt="" title="${esc(sh.photo.credit ? `${sh.photo.credit.title} (${sh.photo.credit.license})` : sh.photo.source)}">` : sh.block === 'map' ? '<div class="ph map">🗺️</div>' : sh.visual?.clipUrl ? `<video src="${esc(sh.visual.clipUrl)}" poster="${esc(sh.visual.url)}" muted loop playsinline preload="none" onmouseenter="this.play()" onmouseleave="this.pause()"></video>` : sh.visual?.url ? `<img src="${esc(sh.visual.url)}" alt="">` : '<div class="ph"></div>'}
-          <small>${sh.block ? `${sh.block === 'map' ? `지도 ${esc(sh.map?.label || '')}` : { ai: 'AI', commons: '위키', upload: '올림', plain: '단색' }[sh.photo?.source] || '사진'}${sh.overlay ? ` · ${esc(OVERLAY_LABELS[sh.overlay.type] || sh.overlay.type)}` : ''}` : sh.kind === 'card' ? `카드 ${esc(sh.text)}` : sh.kind === 'motion' ? `모션 ${esc(MOTION_LABELS[sh.layout] || sh.layout || '')}` : '그림'}${sh.durationSec ? ` · ${sh.durationSec.toFixed(1)}초` : ''}</small>
+          <small>${sh.clip ? '🎬 ' : ''}${sh.block ? `${sh.block === 'map' ? `지도 ${esc(sh.map?.label || '')}` : { ai: 'AI', commons: '위키', upload: '올림', plain: '단색' }[sh.photo?.source] || '사진'}${sh.overlay ? ` · ${esc(OVERLAY_LABELS[sh.overlay.type] || sh.overlay.type)}` : ''}` : sh.kind === 'card' ? `카드 ${esc(sh.text)}` : sh.kind === 'motion' ? `모션 ${esc(MOTION_LABELS[sh.layout] || sh.layout || '')}` : '그림'}${sh.durationSec ? ` · ${sh.durationSec.toFixed(1)}초` : ''}</small>
         </div>`).join('')}</div>` : ''}
       <div class="row" style="margin-top:6px">
         ${s.voice?.url ? `<audio controls preload="none" src="${esc(s.voice.url)}"></audio>` : ''}
@@ -513,6 +558,9 @@ document.addEventListener('click', async e => {
     if (el.id === 'discover-btn') return renderDiscover();
     if (el.id === 'samples-btn') return renderSamples();
     if (el.id === 'evals-btn' || el.id === 'ev-back') return renderEvals();
+    if (el.id === 'settings-btn') return renderSettings();
+    if (el.id === 'set-save') return saveSettings();
+    if (el.dataset.clear) { if (!confirm('이 키를 지울까요?')) return; await api('/settings', { method: 'PUT', body: { [el.dataset.clear]: '' } }); return renderSettings('지웠습니다.'); }
     if (el.id === 'ev-start') {
       if (!confirm('평가를 실행할까요? 주제마다 영상을 하나씩 만듭니다.')) return;
       const topics = $('#ev-topics').value.split('\n').map(x => x.trim()).filter(Boolean);
