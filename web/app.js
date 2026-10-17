@@ -207,6 +207,28 @@ async function renderEval(id, baseId = state.evalBase?.[id] || '') {
 }
 
 /* ---------- 샘플 비교 ---------- */
+/** 나란히 비교: 두 개씩 한 줄, 같이 재생·같은 시점으로 이동. */
+function pairsHtml(g) {
+  const rows = [];
+  for (let i = 0; i < g.items.length; i += 2) rows.push(g.items.slice(i, i + 2));
+  return rows.map((row, r) => `
+    <div class="pair" data-pair="${r}">
+      <div class="row" style="justify-content:space-between;margin-bottom:6px"><b>${esc(row[0].pair || '')}</b>
+        <div class="row"><button class="small primary" data-sync="${r}" data-at="0">같이 재생</button>
+        ${(row[0].marks || []).map(t => `<button class="small" data-sync="${r}" data-at="${t}">영상 샷 ${t}초</button>`).join('')}
+        <button class="small" data-pause="${r}">정지</button></div></div>
+      <div class="pair-grid">${row.map((it, k) => `
+        <figure class="sample"><figcaption><b>${esc(it.label)}</b></figcaption>
+          <video playsinline preload="auto" src="${esc(it.url)}"${it.poster ? ` poster="${esc(it.poster)}"` : ''}${k ? ' muted' : ''} controls></video></figure>`).join('')}</div>
+    </div>`).join('');
+}
+
+function syncPair(r, at) {
+  const vids = [...document.querySelectorAll(`[data-pair="${r}"] video`)];
+  for (const o of document.querySelectorAll('.sample video')) if (!vids.includes(o)) o.pause();
+  vids.forEach((v, k) => { v.muted = k > 0; v.currentTime = Math.max(0, at - (at ? 0.5 : 0)); v.play().catch(() => {}); });
+}
+
 async function renderSamples() {
   state.view = 'samples';
   state.current = null;
@@ -220,14 +242,14 @@ async function renderSamples() {
       <div class="section">
         <h3>${esc(g.title)}</h3>
         ${g.description ? `<div class="muted" style="margin-bottom:10px;white-space:pre-line">${esc(g.description)}</div>` : ''}
-        <div class="sample-grid">${g.items.map(it => `
+        ${g.layout === 'pairs' ? pairsHtml(g) : `<div class="sample-grid">${g.items.map(it => `
           <figure class="sample">
             <figcaption><b>${esc(it.label)}</b>${it.note ? `<small>${esc(it.note)}</small>` : ''}</figcaption>
             <video controls playsinline preload="metadata" src="${esc(it.url)}"${it.poster ? ` poster="${esc(it.poster)}"` : ''}></video>
-          </figure>`).join('')}</div>
+          </figure>`).join('')}</div>`}
       </div>`).join('') || '<div class="muted">아직 샘플이 없습니다.</div>'}`;
   // 한쪽을 재생하면 다른 쪽은 멈춘다(소리가 겹치지 않게)
-  for (const v of document.querySelectorAll('.sample video')) v.addEventListener('play', () => { for (const o of document.querySelectorAll('.sample video')) if (o !== v) o.pause(); });
+  for (const v of document.querySelectorAll('.sample video')) v.addEventListener('play', () => { const mine = v.closest('[data-pair]'); for (const o of document.querySelectorAll('.sample video')) if (o !== v && (!mine || o.closest('[data-pair]') !== mine)) o.pause(); });
 }
 
 /* ---------- 주제 찾기 ---------- */
@@ -557,6 +579,8 @@ document.addEventListener('click', async e => {
     if (el.id === 'new-btn') return renderNew();
     if (el.id === 'discover-btn') return renderDiscover();
     if (el.id === 'samples-btn') return renderSamples();
+    if (el.dataset.sync !== undefined) return syncPair(el.dataset.sync, Number(el.dataset.at));
+    if (el.dataset.pause !== undefined) { document.querySelectorAll(`[data-pair="${el.dataset.pause}"] video`).forEach(v => v.pause()); return; }
     if (el.id === 'evals-btn' || el.id === 'ev-back') return renderEvals();
     if (el.id === 'settings-btn') return renderSettings();
     if (el.id === 'set-save') return saveSettings();

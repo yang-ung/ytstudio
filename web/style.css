@@ -128,3 +128,7 @@ a { color: inherit; text-decoration: none; }
 .evtable tbody tr[data-eval]:hover { background: var(--panel2); }
 .evitem { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; margin-top: 10px; }
 .evsheet { width: 100%; border-radius: 6px; margin-top: 6px; display: block; }
+.pair { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; margin-top: 12px; }
+.pair-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; max-width: 760px; }
+.pair .sample { padding: 6px; }
+.pair .sample video { aspect-ratio: 9 / 16; }
