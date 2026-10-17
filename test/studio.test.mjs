@@ -242,3 +242,34 @@ test('설정: 키는 가려서 보여 주고, 영상화를 켜면 가짜 fal 서
     await call('/api/settings', { method: 'PUT', body: { falKey: '', video: { provider: 'none' } } });
   }
 });
+
+test('로컬 영상 모델: 설정에서 "이 Mac"을 고르면 CLI로 샷 영상을 만든다', async () => {
+  const { writeFileSync, chmodSync, readFileSync } = await import('node:fs');
+  const { ffmpeg } = await import('../lib/proc.mjs');
+  const clip = join(dir, 'local-clip.mp4');
+  await ffmpeg(['-f', 'lavfi', '-i', 'testsrc=size=272x480:rate=24:duration=4', '-pix_fmt', 'yuv420p', clip]);
+  const cli = join(dir, 'fake-ltx.sh');
+  const log = join(dir, 'fake-ltx.log');
+  // 가짜 CLI: 받은 인자를 기록하고 -o 자리에 영상을 복사한다
+  writeFileSync(cli, `#!/bin/sh\necho "$@" >> "${log}"\nwhile [ $# -gt 0 ]; do if [ "$1" = "-o" ]; then cp "${clip}" "$2"; fi; shift; done\n`);
+  chmodSync(cli, 0o755);
+  process.env.YTS_LTX_CLI = cli;
+  try {
+    await call('/api/settings', { method: 'PUT', body: { video: { provider: 'local', model: 'dgrauet/ltx-2.3-mlx-q8', maxShots: 1 } } });
+    const created = await call('/api/projects', { method: 'POST', body: { templateId: 'world-doc', format: 'short', topic: '바이칼호', through: 'script' } });
+    await waitIdle(created.body.id);
+    const jpg = join(dir, 'up2.jpg');
+    await ffmpeg(['-f', 'lavfi', '-i', 'testsrc=size=540x960', '-frames:v', '1', jpg]);
+    await call(`/api/projects/${created.body.id}/scenes/s1/upload`, { method: 'POST', body: new Uint8Array(readFileSync(jpg)), headers: { 'Content-Type': 'image/jpeg' } });
+    await call(`/api/projects/${created.body.id}/run`, { method: 'POST', body: { from: 'voice' } });
+    const p = await waitIdle(created.body.id);
+    assert.equal(p.status, 'done', p.error);
+    assert.equal(p.data.scenes.flatMap(s => s.shots).filter(sh => sh.clip).length, 1);
+    const args = readFileSync(log, 'utf8');
+    assert.match(args, /--distilled/);
+    assert.match(args, /--height 960 --width 544/);
+  } finally {
+    delete process.env.YTS_LTX_CLI;
+    await call('/api/settings', { method: 'PUT', body: { video: { provider: 'none' } } });
+  }
+});

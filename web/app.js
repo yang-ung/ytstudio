@@ -125,7 +125,7 @@ async function renderSettings(msg = '') {
       <h3 style="margin:0 0 6px">영상 생성 (이미지 → 영상)</h3>
       <div class="muted">켜면 쇼츠마다 움직임이 중요한 샷 몇 개만 AI 사진을 영상으로 바꿉니다. 실패한 샷은 사진 그대로 둡니다.</div>
       <label for="set-provider">공급자</label>
-      <select id="set-provider"><option value="none" ${st.video.provider === 'none' ? 'selected' : ''}>끔 (사진만)</option><option value="fal" ${st.video.provider === 'fal' ? 'selected' : ''}>fal.ai</option><option value="gemini" ${st.video.provider === 'gemini' ? 'selected' : ''}>Google Gemini API (Veo)</option></select>
+      <select id="set-provider"><option value="none" ${st.video.provider === 'none' ? 'selected' : ''}>끔 (사진만)</option><option value="fal" ${st.video.provider === 'fal' ? 'selected' : ''}>fal.ai</option><option value="gemini" ${st.video.provider === 'gemini' ? 'selected' : ''}>Google Gemini API (Veo)</option><option value="local" ${st.video.provider === 'local' ? 'selected' : ''}>이 Mac (무료, 느림)</option></select>
       ${st.video.provider !== 'none' ? `
       <label for="set-model">모델</label>
       <select id="set-model">${models.map(m => `<option value="${esc(m.id)}" ${m.id === st.video.model ? 'selected' : ''}>${esc(m.name)} · ${esc(m.price)}</option>`).join('')}<option value="__custom" ${known ? '' : 'selected'}>직접 입력</option></select>
