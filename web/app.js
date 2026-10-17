@@ -150,7 +150,7 @@ async function saveSettings() {
 }
 
 /* ---------- 평가 ---------- */
-const EVAL_COLS = [['qaScore', '화면 검수'], ['qaIssues', '검수 지적'], ['hook', '훅'], ['curiosity', '궁금증'], ['payoff', '보상'], ['accuracy', '정확도'], ['durationSec', '길이(초)'], ['genMin', '생성(분)']];
+const EVAL_COLS = [['qaScore', '화면 검수'], ['qaIssues', '검수 지적'], ['hook', '훅'], ['curiosity', '궁금증'], ['payoff', '보상'], ['accuracy', '정확도'], ['videoShots', '영상 샷'], ['motion', '움직임'], ['durationSec', '길이(초)'], ['genMin', '생성(분)']];
 const LOWER_IS_BETTER = new Set(['qaIssues', 'genMin']);
 const fmtDelta = (k, v, base) => {
   if (v == null || base == null) return '';
