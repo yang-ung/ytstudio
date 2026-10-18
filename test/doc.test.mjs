@@ -188,3 +188,11 @@ test('드러내기 카메라는 첫 컷에 마스크 애니메이션을 붙이�
   assert.ok(!page.includes('class="ptr"'), '제목 밑에 숨는 대상은 동그라미를 그리지 않는다');
   assert.match(page, /구름 속/);
 });
+
+test('장면당 샷 수 상한: 첫 샷과 연출·움직임 샷을 남긴다', async () => {
+  const { capShots } = await import('../lib/script.mjs');
+  const shots = [{ id: 'a' }, { id: 'b' }, { id: 'c', overlay: { type: 'count' } }, { id: 'd' }, { id: 'e', motion: 'waves crash' }];
+  const out = capShots({ shots }, 3);
+  assert.deepEqual(out.shots.map(s => s.id), ['a', 'c', 'e']);
+  assert.equal(capShots({ shots }, 9).shots.length, 5);
+});
