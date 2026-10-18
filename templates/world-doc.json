@@ -6,32 +6,133 @@
   "tone": "차분하지만 긴장감 있는 다큐 내레이터 해요체. 장면이 그려지는 구체적 묘사, 숫자·연도·지명은 정확하게. 과장 금지.",
   "style": "doc",
   "variants": {
-    "short": { "targetSec": [32, 48], "structure": [
-      { "role": "hook", "sec": 3, "rule": "가장 의외인 사실이나 장면 하나. 3초 안에 '진짜?'." },
-      { "role": "context", "sec": 8, "rule": "어디·언제인지. 지명이 나오면 지도." },
-      { "role": "reveal", "count": 2, "sec": 10, "rule": "왜 그런지 한 단계씩. 숫자·비교·증거 하나씩." },
-      { "role": "twist", "sec": 7, "rule": "예상과 다른 반전이나 지금도 남은 미스터리." },
-      { "role": "cta", "sec": 3, "rule": "한 줄 결론. 첫 문장으로 이어지는 루프." }
-    ] },
-    "long": { "targetSec": [540, 660], "structure": [
-      { "role": "hook", "sec": 15, "rule": "가장 의외인 장면으로 시작." },
-      { "role": "preview", "sec": 25, "rule": "이 영상으로 알게 될 것과 마지막에 풀 질문." },
-      { "group": "chapter", "count": 5, "rule": "장마다 하나의 단서.", "scenes": [
-        { "role": "rehook", "sec": 10, "rule": "이 장의 질문(장 제목)." },
-        { "role": "body", "count": 3, "sec": 25, "rule": "증거·숫자·장소를 차례로." },
-        { "role": "payoff", "sec": 15, "rule": "장의 답과 다음 장으로 이어지는 고리." }
-      ] },
-      { "role": "summary", "sec": 30, "rule": "단서를 이어 결론." },
-      { "role": "cta", "sec": 10, "rule": "다음 영상으로 이어지는 질문." }
-    ] }
+    "short": {
+      "targetSec": [
+        32,
+        48
+      ],
+      "structure": [
+        {
+          "role": "hook",
+          "sec": 3,
+          "rule": "가장 의외인 사실이나 장면 하나. 3초 안에 '진짜?'."
+        },
+        {
+          "role": "context",
+          "sec": 8,
+          "rule": "어디·언제인지. 지명이 나오면 지도."
+        },
+        {
+          "role": "reveal",
+          "count": 2,
+          "sec": 10,
+          "rule": "왜 그런지 한 단계씩. 숫자·비교·증거 하나씩."
+        },
+        {
+          "role": "twist",
+          "sec": 7,
+          "rule": "예상과 다른 반전이나 지금도 남은 미스터리."
+        },
+        {
+          "role": "cta",
+          "sec": 3,
+          "rule": "한 줄 결론. 첫 문장으로 이어지는 루프."
+        }
+      ]
+    },
+    "long": {
+      "targetSec": [
+        540,
+        660
+      ],
+      "structure": [
+        {
+          "role": "hook",
+          "sec": 15,
+          "rule": "가장 의외인 장면으로 시작."
+        },
+        {
+          "role": "preview",
+          "sec": 25,
+          "rule": "이 영상으로 알게 될 것과 마지막에 풀 질문."
+        },
+        {
+          "group": "chapter",
+          "count": 5,
+          "rule": "장마다 하나의 단서.",
+          "scenes": [
+            {
+              "role": "rehook",
+              "sec": 10,
+              "rule": "이 장의 질문(장 제목)."
+            },
+            {
+              "role": "body",
+              "count": 3,
+              "sec": 25,
+              "rule": "증거·숫자·장소를 차례로."
+            },
+            {
+              "role": "payoff",
+              "sec": 15,
+              "rule": "장의 답과 다음 장으로 이어지는 고리."
+            }
+          ]
+        },
+        {
+          "role": "summary",
+          "sec": 30,
+          "rule": "단서를 이어 결론."
+        },
+        {
+          "role": "cta",
+          "sec": 10,
+          "rule": "다음 영상으로 이어지는 질문."
+        }
+      ]
+    }
   },
-  "visual": { "default": { "kind": "ai-image", "style": "다큐멘터리 실사 사진, 자연광, 글자 없음" } },
+  "visual": {
+    "default": {
+      "kind": "ai-image",
+      "style": "다큐멘터리 실사 사진, 자연광, 글자 없음"
+    }
+  },
   "overlays": {},
-  "captions": { "short": "bold-center", "long": "bottom" },
-  "palette": { "bg": "#0e1418", "fg": "#ffffff", "accent": "#ffd23f" },
-  "voice": { "voice": "Yuna", "rate": 1.05 },
-  "music": { "mood": "tense", "volume": 0.1 },
-  "package": { "titleCount": 5, "thumbnailText": "핵심 숫자나 지명 8자 이내" },
-  "pinnedTitle": { "short": true, "long": false },
-  "retention": { "hookTypes": ["의외의 장소", "숫자 하나", "지금도 남은 미스터리"] }
+  "captions": {
+    "short": "bold-center",
+    "long": "bottom"
+  },
+  "palette": {
+    "bg": "#0e1418",
+    "fg": "#ffffff",
+    "accent": "#ffd23f"
+  },
+  "voice": {
+    "voice": "Yuna",
+    "rate": 1.05
+  },
+  "music": {
+    "mood": "tense",
+    "volume": 0.1
+  },
+  "package": {
+    "titleCount": 5,
+    "thumbnailText": "핵심 숫자나 지명 8자 이내"
+  },
+  "pinnedTitle": {
+    "short": true,
+    "long": false
+  },
+  "retention": {
+    "hookTypes": [
+      "의외의 장소",
+      "숫자 하나",
+      "지금도 남은 미스터리"
+    ],
+    "short": {
+      "shotEverySec": 4.5
+    }
+  },
+  "pace": "calm"
 }
