@@ -196,3 +196,15 @@ test('장면당 샷 수 상한: 첫 샷과 연출·움직임 샷을 남긴다', 
   assert.deepEqual(out.shots.map(s => s.id), ['a', 'c', 'e']);
   assert.equal(capShots({ shots }, 9).shots.length, 5);
 });
+
+test('고쳐 쓴 장면에도 샷 상한이 걸린다', async () => {
+  process.env.YTS_LLM = 'mock';
+  const { loadTemplates } = await import('../lib/templates.mjs');
+  const { planAngles, planBeats, writeAndReview } = await import('../lib/script.mjs');
+  const t = loadTemplates().get('world-doc');
+  const project = { format: 'short', topic: '사해', source: '', notes: '', data: {} };
+  const a = await planAngles(t, project);
+  const b = await planBeats(t, project, a.angles[a.chosen]);
+  const { scenes } = await writeAndReview(t, project, { ...a, ...b });
+  for (const s of scenes) assert.ok(s.shots.length <= Math.max(1, Math.floor(s.targetSec / 4.5)), `${s.id}: ${s.shots.length}샷`);
+});
