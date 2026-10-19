@@ -169,3 +169,16 @@ test('모션그래픽: 레이아웃 데이터 검증과 HTML 생성(텍스트는
   const num = motionHtml({ layout: 'number', data: normalizeMotion('number', { value: '1,200', unit: '원' }) }, { width: 540, height: 960, durationSec: 3 });
   assert.match(num, /--n:1200/);
 });
+
+test('음성용 숫자 읽기: 한자어·고유어 단위, 쉼표, 단위 기호, 범위, 만 단위', async () => {
+  const { readNumbers, sino } = await import('../lib/numread.mjs');
+  assert.equal(sino(10000), '만');
+  assert.equal(sino(12345678), '천이백삼십사만 오천육백칠십팔');
+  assert.equal(readNumbers('최대 수심은 1,642미터예요.'), '최대 수심은 천육백사십이 미터예요.');
+  assert.equal(readNumbers('약 520km'), '약 오백이십 킬로미터');
+  assert.equal(readNumbers('3명이 20개를'), '세 명이 스무 개를');
+  assert.equal(readNumbers('약 1만 1700년 전부터 5천 년 전'), '약 만 천칠백 년 전부터 오천 년 전');
+  assert.equal(readNumbers('99.9%'), '구십구 점 구 퍼센트');
+  assert.equal(readNumbers('20대 여성'), '이십 대 여성');
+  assert.equal(readNumbers('숫자 없음'), '숫자 없음');
+});

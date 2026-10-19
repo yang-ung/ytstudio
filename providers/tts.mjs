@@ -1,9 +1,9 @@
 import { tmpdir, homedir } from 'node:os';
 import { join } from 'node:path';
-import { existsSync, mkdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
-import { run, ffmpeg } from '../lib/proc.mjs';
+import { run, ffmpeg, durationOf } from '../lib/proc.mjs';
 import { ROOT, dataDir } from '../lib/paths.mjs';
 import { getSettings, DEFAULT_INSTRUCT } from '../lib/settings.mjs';
 import { createHash } from 'node:crypto';
@@ -89,11 +89,16 @@ const meloTTS = {
 
 // 이 Mac에서 도는 최신 한국어 모델들(무료). 앞뒤 무음만 자르고, 문장 안의 쉼은 모델이 만든 그대로 둔다.
 const trimEnds = 'silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.03,areverse,silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.08,areverse';
-async function localSynth(worker, req, outWav, label) {
+// 말하는 모델(Qwen)은 가끔 문장을 되풀이하거나 끝을 끌어 길어진다. 글자 수로 본 예상보다 훨씬 길면 다시 만든다.
+const tooLong = (text, sec) => sec > String(text).replace(/[\s.,?!]/g, '').length / 7 * 1.7 + 0.4;
+async function localSynth(worker, req, outWav, label, { checkLength = false } = {}) {
   const raw = tmpFile('wav');
   try {
-    const res = await worker.request({ ...req, out: raw });
-    if (!res.ok) throw new Error(`${label} 실패: ${res.error}`);
+    for (let attempt = 0; ; attempt++) {
+      const res = await worker.request({ ...req, out: raw });
+      if (!res.ok) throw new Error(`${label} 실패: ${res.error}`);
+      if (!checkLength || attempt >= 2 || !tooLong(req.text, await durationOf(raw))) break;
+    }
     await ffmpeg(['-i', raw, '-af', trimEnds, '-ar', '48000', '-ac', '1', '-c:a', 'pcm_s16le', outWav]);
   } finally { rmSync(raw, { force: true }); }
 }
@@ -124,7 +129,7 @@ const qwenTTS = {
   available: () => existsSync(ttsPython()),
   async synth(text, outWav, { rate = 1 } = {}) {
     const { voice, instruct } = ttsSettings();
-    await localSynth(qwenWorker('custom'), { text, voice: QWEN_VOICES.includes(voice) ? voice : 'Sohee', instruct, speed: rate }, outWav, 'Qwen3-TTS');
+    await localSynth(qwenWorker('custom'), { text, voice: QWEN_VOICES.includes(voice) ? voice : 'Sohee', instruct, speed: rate }, outWav, 'Qwen3-TTS', { checkLength: true });
   },
   async voices() { return QWEN_VOICES; },
 };
@@ -134,12 +139,14 @@ const REF_TEXT = '세상에는 아직 우리가 모르는 장소가 많아요. �
 const refs = new Map();
 async function designedRef(instruct) {
   const file = join(dataDir(), 'voices', `design-${createHash('sha1').update(instruct).digest('hex').slice(0, 12)}.wav`);
-  if (existsSync(file)) return file;
+  const textFile = file.replace(/\.wav$/, '.txt'); // 기준 녹음의 대본. 직접 넣은 녹음이면 그 대본을 쓴다
+  const result = () => ({ file, text: existsSync(textFile) ? readFileSync(textFile, 'utf8').trim() : REF_TEXT });
+  if (existsSync(file)) return result();
   if (!refs.has(file)) refs.set(file, (async () => {
     mkdirSync(dirname(file), { recursive: true });
     const res = await qwenWorker('design').request({ text: REF_TEXT, instruct, out: file });
     if (!res.ok) throw new Error(`목소리 설계 실패: ${res.error}`);
-    return file;
+    return result();
   })().finally(() => refs.delete(file)));
   return refs.get(file);
 }
@@ -150,7 +157,7 @@ const qwenDesignTTS = {
   async synth(text, outWav, { rate = 1 } = {}) {
     const { instruct } = ttsSettings();
     const ref = await designedRef(instruct || DEFAULT_INSTRUCT);
-    await localSynth(qwenWorker('base'), { text, ref_audio: ref, ref_text: REF_TEXT, speed: rate }, outWav, 'Qwen3-TTS');
+    await localSynth(qwenWorker('base'), { text, ref_audio: ref.file, ref_text: ref.text, speed: rate }, outWav, 'Qwen3-TTS', { checkLength: true });
   },
   async voices() { return []; },
 };
