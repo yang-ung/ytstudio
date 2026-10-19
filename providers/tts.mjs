@@ -1,10 +1,15 @@
 import { tmpdir, homedir } from 'node:os';
 import { join } from 'node:path';
-import { existsSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { run, ffmpeg } from '../lib/proc.mjs';
-import { ROOT } from '../lib/paths.mjs';
+import { ROOT, dataDir } from '../lib/paths.mjs';
+import { getSettings, DEFAULT_INSTRUCT } from '../lib/settings.mjs';
+import { createHash } from 'node:crypto';
+import { dirname } from 'node:path';
+
+const ttsSettings = () => getSettings().tts || {};
 
 const tmpFile = ext => join(tmpdir(), `yts-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`);
 
@@ -25,12 +30,13 @@ const sayTTS = {
   },
 };
 
-// MeloTTS(오픈소스, MIT). 파이썬 작업자를 한 번 띄워 두고 요청을 차례로 보낸다(모델 로딩이 느리므로).
+// 파이썬 음성 작업자: 모델 로딩이 느리므로 한 번 띄워 두고 요청을 차례로 보낸다(엔진별로 하나씩).
 export const meloPython = () => process.env.YTS_MELO_PYTHON || join(homedir(), '.local/share/ytstudio/melotts-venv/bin/python');
-let worker = null;
-function meloWorker() {
-  if (worker) return worker;
-  const child = spawn(meloPython(), [join(ROOT, 'scripts/melo_worker.py')], { stdio: ['pipe', 'pipe', 'ignore'], env: { ...process.env, TOKENIZERS_PARALLELISM: 'false' } });
+export const ttsPython = () => process.env.YTS_TTS_PYTHON || join(homedir(), '.local/share/ytstudio/tts-venv/bin/python');
+const workers = new Map();
+function pyWorker(key, python, args, label) {
+  if (workers.has(key)) return workers.get(key);
+  const child = spawn(python, args, { stdio: ['pipe', 'pipe', 'ignore'], env: { ...process.env, TOKENIZERS_PARALLELISM: 'false' } });
   const waiting = [];
   let readyResolve, readyReject;
   const ready = new Promise((res, rej) => { readyResolve = res; readyReject = rej; });
@@ -39,13 +45,13 @@ function meloWorker() {
     if (msg.ready) return readyResolve();
     waiting.shift()?.(msg);
   });
-  const fail = err => { readyReject(err); for (const w of waiting.splice(0)) w({ ok: false, error: err.message }); worker = null; };
+  const fail = err => { readyReject(err); for (const w of waiting.splice(0)) w({ ok: false, error: err.message }); workers.delete(key); };
   child.on('error', fail);
-  child.on('exit', code => fail(new Error(`MeloTTS 작업자가 종료됐습니다(${code}).`)));
+  child.on('exit', code => fail(new Error(`${label} 작업자가 종료됐습니다(${code}).`)));
   let chain = Promise.resolve(), pending = 0;
   // 요청이 남아 있는 동안만 프로세스를 붙잡고, 쉬는 동안에는 서버·테스트 종료를 막지 않는다.
   const hold = on => { for (const h of [child, child.stdout, child.stdin]) on ? h.ref?.() : h.unref?.(); };
-  worker = {
+  const w = {
     child,
     request(req) {
       pending++; hold(true);
@@ -58,9 +64,11 @@ function meloWorker() {
     },
   };
   hold(false);
-  return worker;
+  workers.set(key, w);
+  return w;
 }
-export function stopMelo() { worker?.child.kill(); worker = null; }
+const meloWorker = () => pyWorker('melo', meloPython(), [join(ROOT, 'scripts/melo_worker.py')], 'MeloTTS');
+export function stopMelo() { for (const w of workers.values()) w.child.kill(); workers.clear(); }
 
 const meloTTS = {
   id: 'melo',
@@ -79,11 +87,79 @@ const meloTTS = {
   async voices() { return ['KR']; },
 };
 
-const PROVIDERS = { say: sayTTS, melo: meloTTS };
+// 이 Mac에서 도는 최신 한국어 모델들(무료). 앞뒤 무음만 자르고, 문장 안의 쉼은 모델이 만든 그대로 둔다.
+const trimEnds = 'silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.03,areverse,silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.08,areverse';
+async function localSynth(worker, req, outWav, label) {
+  const raw = tmpFile('wav');
+  try {
+    const res = await worker.request({ ...req, out: raw });
+    if (!res.ok) throw new Error(`${label} 실패: ${res.error}`);
+    await ffmpeg(['-i', raw, '-af', trimEnds, '-ar', '48000', '-ac', '1', '-c:a', 'pcm_s16le', outWav]);
+  } finally { rmSync(raw, { force: true }); }
+}
+const ttsScript = () => join(ROOT, 'scripts/tts_worker.py');
+const QWEN = {
+  custom: 'mlx-community/Qwen3-TTS-12Hz-1.7B-CustomVoice-bf16',
+  design: 'mlx-community/Qwen3-TTS-12Hz-1.7B-VoiceDesign-bf16',
+  base: 'mlx-community/Qwen3-TTS-12Hz-1.7B-Base-bf16',
+};
+const qwenWorker = kind => pyWorker(`qwen-${kind}`, ttsPython(), [ttsScript(), 'qwen', QWEN[kind]], 'Qwen3-TTS');
+export const SUPERTONIC_VOICES = ['F1', 'F2', 'F3', 'F4', 'F5', 'M1', 'M2', 'M3', 'M4', 'M5'];
+export const QWEN_VOICES = ['Sohee', 'Vivian', 'Serena', 'Ryan', 'Aiden', 'Eric', 'Dylan'];
+
+const supertonicTTS = {
+  id: 'supertonic',
+  name: 'Supertonic 3',
+  available: () => existsSync(ttsPython()),
+  async synth(text, outWav, { rate = 1 } = {}) {
+    const { voice } = ttsSettings();
+    await localSynth(pyWorker('supertonic', ttsPython(), [ttsScript(), 'supertonic'], 'Supertonic'), { text, voice: SUPERTONIC_VOICES.includes(voice) ? voice : 'F1', speed: rate }, outWav, 'Supertonic');
+  },
+  async voices() { return SUPERTONIC_VOICES; },
+};
+
+const qwenTTS = {
+  id: 'qwen',
+  name: 'Qwen3-TTS',
+  available: () => existsSync(ttsPython()),
+  async synth(text, outWav, { rate = 1 } = {}) {
+    const { voice, instruct } = ttsSettings();
+    await localSynth(qwenWorker('custom'), { text, voice: QWEN_VOICES.includes(voice) ? voice : 'Sohee', instruct, speed: rate }, outWav, 'Qwen3-TTS');
+  },
+  async voices() { return QWEN_VOICES; },
+};
+
+// 문장 설명으로 만든 목소리. 문장마다 새로 설계하면 목소리가 흔들리므로, 설명당 기준 녹음을 한 번 만들고 그 목소리를 복제해 읽는다.
+const REF_TEXT = '세상에는 아직 우리가 모르는 장소가 많아요. 오늘은 숫자 하나로 시작해 볼게요. 정말 그럴까요?';
+const refs = new Map();
+async function designedRef(instruct) {
+  const file = join(dataDir(), 'voices', `design-${createHash('sha1').update(instruct).digest('hex').slice(0, 12)}.wav`);
+  if (existsSync(file)) return file;
+  if (!refs.has(file)) refs.set(file, (async () => {
+    mkdirSync(dirname(file), { recursive: true });
+    const res = await qwenWorker('design').request({ text: REF_TEXT, instruct, out: file });
+    if (!res.ok) throw new Error(`목소리 설계 실패: ${res.error}`);
+    return file;
+  })().finally(() => refs.delete(file)));
+  return refs.get(file);
+}
+const qwenDesignTTS = {
+  id: 'qwen-design',
+  name: 'Qwen3-TTS 목소리 설계',
+  available: () => existsSync(ttsPython()),
+  async synth(text, outWav, { rate = 1 } = {}) {
+    const { instruct } = ttsSettings();
+    const ref = await designedRef(instruct || DEFAULT_INSTRUCT);
+    await localSynth(qwenWorker('base'), { text, ref_audio: ref, ref_text: REF_TEXT, speed: rate }, outWav, 'Qwen3-TTS');
+  },
+  async voices() { return []; },
+};
+
+const PROVIDERS = { say: sayTTS, melo: meloTTS, supertonic: supertonicTTS, qwen: qwenTTS, 'qwen-design': qwenDesignTTS };
 export const TTS_IDS = Object.keys(PROVIDERS);
 
-/** 기본값: MeloTTS가 설치돼 있으면 MeloTTS, 아니면 macOS 음성. */
-export function getTTS(id = process.env.YTS_TTS || (meloTTS.available() ? 'melo' : 'say')) {
+/** 기본값: 환경 변수 → 설정 화면에서 고른 음성 → MeloTTS → macOS 음성. */
+export function getTTS(id = process.env.YTS_TTS || ttsSettings().provider || (meloTTS.available() ? 'melo' : 'say')) {
   const p = PROVIDERS[id];
   if (!p) throw new Error(`알 수 없는 TTS: ${id}`);
   return p;

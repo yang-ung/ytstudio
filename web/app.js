@@ -105,6 +105,7 @@ async function createProject(through) {
 }
 
 /* ---------- 설정 ---------- */
+const TTS_VOICES = { supertonic: ['F1', 'F2', 'F3', 'F4', 'F5', 'M1', 'M2', 'M3', 'M4', 'M5'], qwen: ['Sohee', 'Vivian', 'Serena', 'Ryan', 'Aiden', 'Eric', 'Dylan'] };
 async function renderSettings(msg = '') {
   state.view = 'settings'; state.current = null; renderList();
   const [st, yt] = await Promise.all([api('/settings'), api('/youtube')]);
@@ -135,6 +136,14 @@ async function renderSettings(msg = '') {
       <div class="muted" style="margin-top:4px">${st.video.provider === 'fal' && st.video.model.includes('hailuo') ? `예상 비용: 쇼츠 1편 약 $${(0.19 * st.video.maxShots).toFixed(2)}` : '비용은 모델 요금 × 샷 수'}</div>
     </div>
     <div class="form">
+      <h3 style="margin:0 0 6px">음성</h3>
+      <div class="muted">모두 이 Mac에서 도는 무료 모델입니다. 샘플 비교의 "음성 비교"에서 들어 보고 고르세요. 바꾸면 다음에 만드는 영상부터 적용됩니다.</div>
+      <label for="set-tts">모델</label>
+      <select id="set-tts">${[['', '기본 (MeloTTS)'], ['supertonic', 'Supertonic 3 · 빠름'], ['qwen', 'Qwen3-TTS · 기본 화자'], ['qwen-design', 'Qwen3-TTS · 설명으로 만든 목소리'], ['say', 'macOS 음성']].map(([v, n]) => `<option value="${v}" ${(st.tts?.provider || '') === v ? 'selected' : ''}>${n}</option>`).join('')}</select>
+      ${TTS_VOICES[st.tts?.provider] ? `<label for="set-tts-voice">목소리</label><select id="set-tts-voice">${TTS_VOICES[st.tts.provider].map(v => `<option ${st.tts.voice === v ? 'selected' : ''}>${v}</option>`).join('')}</select>` : ''}
+      ${['qwen', 'qwen-design'].includes(st.tts?.provider) ? `<label for="set-tts-instruct">${st.tts.provider === 'qwen' ? '말투 지시' : '목소리 설명'}</label><textarea id="set-tts-instruct" rows="2" placeholder="${esc(st.tts.provider === 'qwen' ? '차분하고 낮은 톤의 다큐멘터리 내레이션. 긴장감 있게, 또박또박.' : st.defaultInstruct)}">${esc(st.tts.instruct || '')}</textarea>` : ''}
+    </div>
+    <div class="form">
       <h3 style="margin:0 0 6px">유튜브 채널 연결</h3>
       <div class="muted">본인 Google Cloud 프로젝트의 OAuth 클라이언트로 연결합니다. 처음 한 번만: ① Google Cloud 콘솔에서 프로젝트를 만들고 <b>YouTube Data API v3</b>와 <b>YouTube Analytics API</b>를 켭니다. ② OAuth 동의 화면(외부)을 만들고 본인 Gmail을 테스트 사용자로 넣습니다. ③ 사용자 인증 정보 → OAuth 클라이언트 ID → <b>웹 애플리케이션</b>, 승인된 리디렉션 URI에 아래 주소를 넣습니다. ④ 받은 ID와 보안 비밀을 여기에 저장하고 연결합니다.</div>
       <label>리디렉션 URI</label>
@@ -149,12 +158,15 @@ async function renderSettings(msg = '') {
       <div class="muted" style="margin-top:6px">참고: Google 검토(감사)를 받지 않은 API 프로젝트로 올린 영상은 유튜브가 <b>비공개로 고정</b>합니다. 공개하려면 유튜브 스튜디오에서 직접 바꾸거나 API 감사를 신청해야 합니다. 테스트 모드 앱은 7일마다 다시 연결이 필요합니다.</div>
     </div>
     <div class="row end"><button id="set-save" class="primary">저장</button></div>`;
+  $('#set-tts').addEventListener('change', async e => { await api('/settings', { method: 'PUT', body: { tts: { provider: e.target.value, voice: (TTS_VOICES[e.target.value] || [''])[0] } } }); renderSettings(); });
   $('#set-provider').addEventListener('change', async e => { await api('/settings', { method: 'PUT', body: { video: { provider: e.target.value, model: (st.models[e.target.value] || [])[0]?.id } } }); renderSettings(); });
   $('#set-model')?.addEventListener('change', e => { $('#set-model-custom').style.display = e.target.value === '__custom' ? '' : 'none'; });
 }
 
 async function saveSettings() {
-  const body = { video: { maxShots: Number($('#set-max').value) } };
+  const body = { video: { maxShots: Number($('#set-max').value) }, tts: {} };
+  if ($('#set-tts-voice')) body.tts.voice = $('#set-tts-voice').value;
+  if ($('#set-tts-instruct')) body.tts.instruct = $('#set-tts-instruct').value;
   if ($('#set-fal').value.trim()) body.falKey = $('#set-fal').value.trim();
   if ($('#set-gemini').value.trim()) body.geminiKey = $('#set-gemini').value.trim();
   if ($('#set-yt-id').value.trim()) body.youtubeClientId = $('#set-yt-id').value.trim();

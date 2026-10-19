@@ -119,3 +119,10 @@ test('유튜브: 클라이언트 저장 → 연결(state 확인) → 백그라�
   assert.equal((await call('/api/youtube/disconnect', { method: 'POST' })).body.connected, false);
   assert.equal((await call(`/api/projects/${p.id}/youtube`, { method: 'POST', body: { privacy: 'private' } })).status, 400, '연결 해제 뒤에는 올릴 수 없다');
 });
+
+test('음성 설정: 허용된 모델만 저장하고 설명은 300자로 자른다', async () => {
+  const { updateSettings } = await import('../lib/settings.mjs');
+  assert.equal(updateSettings({ tts: { provider: 'qwen-design', instruct: 'x'.repeat(400) } }).tts.instruct.length, 300);
+  assert.equal(updateSettings({ tts: { provider: 'rm -rf', voice: '../x' } }).tts.provider, 'qwen-design');
+  assert.equal(updateSettings({ tts: { provider: 'supertonic', voice: 'M2' } }).tts.voice, 'M2');
+});
