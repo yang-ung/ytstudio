@@ -107,7 +107,7 @@ async function createProject(through) {
 /* ---------- 설정 ---------- */
 async function renderSettings(msg = '') {
   state.view = 'settings'; state.current = null; renderList();
-  const st = await api('/settings');
+  const [st, yt] = await Promise.all([api('/settings'), api('/youtube')]);
   const models = st.models[st.video.provider] || [];
   const known = models.some(m => m.id === st.video.model);
   $('#main').innerHTML = `
@@ -134,6 +134,20 @@ async function renderSettings(msg = '') {
       <input id="set-max" type="number" min="0" max="8" value="${st.video.maxShots}" style="width:120px">
       <div class="muted" style="margin-top:4px">${st.video.provider === 'fal' && st.video.model.includes('hailuo') ? `예상 비용: 쇼츠 1편 약 $${(0.19 * st.video.maxShots).toFixed(2)}` : '비용은 모델 요금 × 샷 수'}</div>
     </div>
+    <div class="form">
+      <h3 style="margin:0 0 6px">유튜브 채널 연결</h3>
+      <div class="muted">본인 Google Cloud 프로젝트의 OAuth 클라이언트로 연결합니다. 처음 한 번만: ① Google Cloud 콘솔에서 프로젝트를 만들고 <b>YouTube Data API v3</b>와 <b>YouTube Analytics API</b>를 켭니다. ② OAuth 동의 화면(외부)을 만들고 본인 Gmail을 테스트 사용자로 넣습니다. ③ 사용자 인증 정보 → OAuth 클라이언트 ID → <b>웹 애플리케이션</b>, 승인된 리디렉션 URI에 아래 주소를 넣습니다. ④ 받은 ID와 보안 비밀을 여기에 저장하고 연결합니다.</div>
+      <label>리디렉션 URI</label>
+      <div class="row"><input readonly value="${esc(yt.redirectUri)}" style="flex:1"><button class="small" data-copy="${esc(yt.redirectUri)}">복사</button></div>
+      <label for="set-yt-id">OAuth 클라이언트 ID ${st.hasYoutubeClient ? `<span class="badge">저장됨 ${esc(st.youtubeClientId)}</span>` : '<span class="badge">없음</span>'}</label>
+      <input id="set-yt-id" type="password" autocomplete="off" placeholder="${st.hasYoutubeClient ? '바꾸려면 새 값 입력' : '…apps.googleusercontent.com'}">
+      <label for="set-yt-secret">클라이언트 보안 비밀</label>
+      <div class="row"><input id="set-yt-secret" type="password" autocomplete="off" placeholder="${st.hasYoutubeClient ? '바꾸려면 새 값 입력' : 'GOCSPX-…'}" style="flex:1">${st.hasYoutubeClient ? '<button class="small" data-clear-yt>지우기</button>' : ''}</div>
+      <div class="row" style="margin-top:10px">
+        ${yt.connected ? `<span class="badge">연결됨 · ${esc(yt.channel?.title || '채널 확인 안 됨')}</span><button class="small" id="yt-connect">다시 연결</button><button class="small" id="yt-disconnect">연결 해제</button>` : `<button class="small" id="yt-connect" ${yt.configured ? '' : 'disabled'}>유튜브 채널 연결</button>${yt.configured ? '' : '<span class="muted">ID와 보안 비밀을 먼저 저장하세요.</span>'}`}
+      </div>
+      <div class="muted" style="margin-top:6px">참고: Google 검토(감사)를 받지 않은 API 프로젝트로 올린 영상은 유튜브가 <b>비공개로 고정</b>합니다. 공개하려면 유튜브 스튜디오에서 직접 바꾸거나 API 감사를 신청해야 합니다. 테스트 모드 앱은 7일마다 다시 연결이 필요합니다.</div>
+    </div>
     <div class="row end"><button id="set-save" class="primary">저장</button></div>`;
   $('#set-provider').addEventListener('change', async e => { await api('/settings', { method: 'PUT', body: { video: { provider: e.target.value, model: (st.models[e.target.value] || [])[0]?.id } } }); renderSettings(); });
   $('#set-model')?.addEventListener('change', e => { $('#set-model-custom').style.display = e.target.value === '__custom' ? '' : 'none'; });
@@ -143,6 +157,8 @@ async function saveSettings() {
   const body = { video: { maxShots: Number($('#set-max').value) } };
   if ($('#set-fal').value.trim()) body.falKey = $('#set-fal').value.trim();
   if ($('#set-gemini').value.trim()) body.geminiKey = $('#set-gemini').value.trim();
+  if ($('#set-yt-id').value.trim()) body.youtubeClientId = $('#set-yt-id').value.trim();
+  if ($('#set-yt-secret').value.trim()) body.youtubeClientSecret = $('#set-yt-secret').value.trim();
   const sel = $('#set-model');
   if (sel) body.video.model = sel.value === '__custom' ? $('#set-model-custom').value.trim() : sel.value;
   await api('/settings', { method: 'PUT', body });
@@ -351,12 +367,12 @@ async function openProject(id) {
 
 function schedulePoll() {
   clearTimeout(state.poll);
-  if (!state.current?.running) return;
+  if (!state.current?.running && state.current?.data?.youtube?.status !== 'uploading') return;
   state.poll = setTimeout(async () => {
     if (state.view !== 'project' || !state.current) return;
     const p = await api(`/projects/${state.current.id}`).catch(() => null);
     if (!p) return;
-    const changed = p.updatedAt !== state.current.updatedAt || p.running !== state.current.running;
+    const changed = p.updatedAt !== state.current.updatedAt || p.running !== state.current.running || JSON.stringify(p.data.youtube) !== JSON.stringify(state.current.data.youtube);
     state.current = p;
     if (changed && !state.dirty) { renderProject(); loadProjects(); }
     schedulePoll();
@@ -522,9 +538,24 @@ function resultHtml(p) {
       <h3>제목 후보</h3><ul>${k.titles.map(t => `<li>${esc(t)} <button class="small" data-copy="${esc(t)}">복사</button></li>`).join('')}</ul>
       <h3>설명</h3><textarea rows="4" readonly>${esc(k.description)}</textarea>
       <h3>태그</h3><div class="muted">${k.tags.map(esc).join(', ')}</div>
+      ${r?.url ? youtubeHtml(p) : ''}
       ${k.thumbnailUrl ? `<h3 style="margin-top:10px">썸네일</h3><img src="${esc(k.thumbnailUrl)}" alt="썸네일">` : ''}` : '<div class="muted">패키징 전입니다.</div>'}
     </div>
   </div>`;
+}
+
+function youtubeHtml(p) {
+  const y = p.data.youtube, k = p.data.package || {};
+  const PRIV = { private: '비공개', unlisted: '일부 공개', public: '공개' };
+  if (y?.status === 'uploading') return `<h3 style="margin-top:10px">유튜브</h3><div class="muted">올리는 중… ${y.progress ?? 0}%</div>`;
+  return `<h3 style="margin-top:10px">유튜브에 올리기</h3>
+    ${y?.status === 'done' ? `<div class="note">올렸습니다: <a href="${esc(y.url)}" target="_blank" rel="noopener">${esc(y.url)}</a> · ${PRIV[y.privacy] || esc(y.privacy)}${y.thumbnailError ? ` · 썸네일은 못 올림(${esc(y.thumbnailError)})` : ''}</div>` : ''}
+    ${y?.status === 'error' ? `<div class="note" style="color:var(--err, #f66)">실패: ${esc(y.error)}</div>` : ''}
+    <label for="yt-title">제목</label>
+    <input id="yt-title" maxlength="100" value="${esc(k.titles?.[0] || p.data.title || p.topic)}">
+    <div class="row" style="margin-top:6px"><select id="yt-privacy">${Object.entries(PRIV).map(([v, n]) => `<option value="${v}">${n}</option>`).join('')}</select>
+    <button class="small" data-yt-upload>${y?.status === 'done' ? '한 번 더 올리기' : '유튜브에 올리기'}</button></div>
+    <div class="muted" style="margin-top:4px">설명·태그는 위 내용 그대로 올라가고, AI 합성 콘텐츠 표시가 켜집니다.</div>`;
 }
 
 function collectEdits() {
@@ -618,6 +649,16 @@ document.addEventListener('click', async e => {
       renderProject(); return schedulePoll();
     }
     if (el.dataset.steps) return run({ steps: el.dataset.steps.split(',') });
+    if (el.id === 'yt-connect') { const { url } = await api('/youtube/connect', { method: 'POST' }); location.href = url; return; }
+    if (el.id === 'yt-disconnect') { if (!confirm('유튜브 채널 연결을 해제할까요?')) return; await api('/youtube/disconnect', { method: 'POST' }); return renderSettings('연결을 해제했습니다.'); }
+    if (el.hasAttribute('data-clear-yt')) { if (!confirm('OAuth 클라이언트 정보를 지울까요?')) return; await api('/settings', { method: 'PUT', body: { youtubeClientId: '', youtubeClientSecret: '' } }); return renderSettings('지웠습니다.'); }
+    if (el.hasAttribute('data-yt-upload')) {
+      const privacy = $('#yt-privacy').value;
+      if (privacy === 'public' && !confirm('바로 공개로 올릴까요?')) return;
+      el.disabled = true;
+      state.current = await api(`/projects/${state.current.id}/youtube`, { method: 'POST', body: { title: $('#yt-title').value, privacy } });
+      renderProject(); return schedulePoll();
+    }
     if (el.hasAttribute('data-to-sample')) {
       const r = await api(`/projects/${state.current.id}/sample`, { method: 'POST', body: { group: 'auto', title: '자동 생성 영상 (손 샘플과 비교)' } });
       el.textContent = '올렸습니다'; el.disabled = true;
@@ -649,5 +690,7 @@ document.addEventListener('input', e => { if (state.view === 'project' && e.targ
   renderStatus();
   await loadProjects();
   const id = Number(new URLSearchParams(location.search).get('p'));
+  const yt = new URLSearchParams(location.search).get('youtube');
+  if (yt) { history.replaceState(null, '', '/'); return renderSettings(yt === 'connected' ? '유튜브 채널을 연결했습니다.' : `연결 실패: ${yt.replace(/^error:/, '')}`); }
   if (location.hash === '#samples') renderSamples(); else if (id) openProject(id); else renderNew();
 })();

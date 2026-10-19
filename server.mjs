@@ -12,6 +12,7 @@ import { getTTS } from './providers/tts.mjs';
 import { YT_CATEGORIES, googleTrends, suggestTopics, youtubePopular } from './lib/trends.mjs';
 import { DEFAULT_TOPICS, getEval, listEvals, startEval } from './lib/evals.mjs';
 import { publicSettings, updateSettings } from './lib/settings.mjs';
+import { PRIVACY, authUrl, disconnect, finishAuth, uploadVideo, youtubeStatus } from './lib/youtube.mjs';
 import { COOKIE, allowLoginAttempt, authEnabled, checkInvite, checkPassword, clearLoginAttempts, cookieValue, issueSession, validSession } from './lib/auth.mjs';
 
 const PUBLIC_ORIGIN = process.env.YTS_PUBLIC_ORIGIN || '';
@@ -53,7 +54,23 @@ function view(p) {
   }));
   const render = p.data.render && { ...p.data.render, url: mediaUrl(p.id, p.data.render.path), path: undefined };
   const pkg = p.data.package && { ...p.data.package, thumbnailUrl: mediaUrl(p.id, p.data.package.thumbnailPath), thumbnailPath: undefined };
-  return { ...p, running: isRunning(p.id), data: { ...p.data, scenes, render, package: pkg } };
+  const youtube = uploads.has(p.id) ? { ...p.data.youtube, status: 'uploading', progress: uploads.get(p.id) } : p.data.youtube;
+  return { ...p, running: isRunning(p.id), data: { ...p.data, scenes, render, package: pkg, youtube } };
+}
+
+const uploads = new Map(); // 프로젝트 id → 업로드 진행률(%)
+const redirectUri = req => `${PUBLIC_ORIGIN || `http://${req.headers.host}`}/api/youtube/callback`;
+
+/** 완성 영상을 유튜브에 올린다. 오래 걸릴 수 있어 백그라운드로 돌리고 결과는 프로젝트에 남긴다. */
+function startUpload(p, meta) {
+  uploads.set(p.id, 0);
+  uploadVideo({ path: p.data.render.path, thumbnailPath: p.data.package?.thumbnailPath, ...meta, onProgress: n => uploads.set(p.id, n) })
+    .then(r => ({ status: 'done', ...r }), e => ({ status: 'error', error: e.message }))
+    .then(result => {
+      const fresh = getProject(p.id);
+      if (fresh) { fresh.data.youtube = { ...result, at: new Date().toISOString(), history: [...(fresh.data.youtube?.history || []), ...(result.videoId ? [{ videoId: result.videoId, at: new Date().toISOString() }] : [])] }; saveProject(fresh); }
+      uploads.delete(p.id);
+    });
 }
 
 function mustProject(id) {
@@ -94,6 +111,22 @@ async function api(req, res, url) {
   if (parts[0] === 'settings') {
     if (m === 'GET') return send(res, 200, publicSettings());
     if (m === 'PUT') return send(res, 200, updateSettings(await readJson(req)));
+  }
+  if (parts[0] === 'youtube') {
+    if (m === 'GET' && !parts[1]) return send(res, 200, { ...youtubeStatus(), redirectUri: redirectUri(req) });
+    if (m === 'POST' && parts[1] === 'connect') {
+      try { return send(res, 200, { url: authUrl(redirectUri(req)) }); } catch (e) { throw new HttpError(400, e.message); }
+    }
+    if (m === 'GET' && parts[1] === 'callback') { // Google이 돌려보내는 주소. 결과는 설정 화면에서 보여 준다.
+      let msg = 'connected';
+      try {
+        if (url.searchParams.get('error')) throw new Error(url.searchParams.get('error'));
+        await finishAuth(String(url.searchParams.get('code') || ''), String(url.searchParams.get('state') || ''));
+      } catch (e) { msg = 'error:' + e.message.slice(0, 200); }
+      res.writeHead(302, { Location: '/?youtube=' + encodeURIComponent(msg), 'Cache-Control': 'no-store' });
+      return res.end();
+    }
+    if (m === 'POST' && parts[1] === 'disconnect') return send(res, 200, await disconnect());
   }
   if (m === 'GET' && parts[0] === 'samples') return send(res, 200, listSamples());
   if (parts[0] === 'evals') {
@@ -211,6 +244,17 @@ async function api(req, res, url) {
     g.items.push({ file, ...(poster ? { poster } : {}), label: String(b.label || `자동: ${p.data.title || p.topic}`).slice(0, 60), note: `${tpl?.name || p.templateId} · ${p.format === 'short' ? '숏폼' : '롱폼'} · ${Math.round(p.data.render.durationSec)}초 · ${new Date().toISOString().slice(0, 16).replace('T', ' ')}` });
     writeFileSync(listFile, JSON.stringify(groups, null, 2));
     return send(res, 200, { ok: true, group: groupId });
+  }
+  if (sub === 'youtube' && m === 'POST') {
+    notRunning(p);
+    if (uploads.has(p.id)) throw new HttpError(409, '이미 올리는 중입니다.');
+    if (!p.data.render?.path || !existsSync(p.data.render.path)) throw new HttpError(400, '렌더가 끝난 뒤에 올릴 수 있습니다.');
+    if (!youtubeStatus().connected) throw new HttpError(400, '설정에서 유튜브 채널을 먼저 연결하세요.');
+    const b = await readJson(req);
+    if (!PRIVACY.includes(b.privacy)) throw new HttpError(400, '공개 범위를 고르세요.');
+    const k = p.data.package || {};
+    startUpload(p, { title: String(b.title || k.titles?.[0] || p.data.title || p.topic), description: String(b.description ?? k.description ?? ''), tags: Array.isArray(b.tags) ? b.tags.map(String) : (k.tags || []), privacy: b.privacy });
+    return send(res, 202, view(getProject(p.id)));
   }
   if (sub === 'angle' && m === 'POST') {
     notRunning(p);
