@@ -257,7 +257,7 @@ function syncPair(r, at) {
   vids.forEach((v, k) => { v.muted = k > 0; v.currentTime = Math.max(0, at - (at ? 0.5 : 0)); v.play().catch(() => {}); });
 }
 
-async function renderSamples() {
+async function renderSamples(groupId = '') {
   state.view = 'samples';
   state.current = null;
   renderList();
@@ -267,8 +267,8 @@ async function renderSamples() {
     <h2>샘플 비교</h2>
     <div class="sub">같은 장면을 설정만 바꿔 만든 버전입니다. 소리를 켜고 비교해 보세요.</div>
     ${groups.map(g => `
-      <div class="section">
-        <h3>${esc(g.title)}</h3>
+      <div class="section" id="sample-${esc(g.id)}">
+        <h3>${esc(g.title)} <a class="muted" href="#samples/${esc(g.id)}" title="이 비교로 바로 가는 링크">#</a></h3>
         ${g.description ? `<div class="muted" style="margin-bottom:10px;white-space:pre-line">${esc(g.description)}</div>` : ''}
         ${g.layout === 'pairs' ? pairsHtml(g) : `<div class="sample-grid">${g.items.map(it => `
           <figure class="sample">
@@ -276,6 +276,7 @@ async function renderSamples() {
             <video controls playsinline preload="metadata" src="${esc(it.url)}"${it.poster ? ` poster="${esc(it.poster)}"` : ''}></video>
           </figure>`).join('')}</div>`}
       </div>`).join('') || '<div class="muted">아직 샘플이 없습니다.</div>'}`;
+  if (groupId) document.getElementById(`sample-${groupId}`)?.scrollIntoView({ block: 'start' });
   // 한쪽을 재생하면 다른 쪽은 멈춘다(소리가 겹치지 않게)
   for (const v of document.querySelectorAll('.sample video')) v.addEventListener('play', () => { const mine = v.closest('[data-pair]'); for (const o of document.querySelectorAll('.sample video')) if (o !== v && (!mine || o.closest('[data-pair]') !== mine)) o.pause(); });
 }
@@ -704,5 +705,7 @@ document.addEventListener('input', e => { if (state.view === 'project' && e.targ
   const id = Number(new URLSearchParams(location.search).get('p'));
   const yt = new URLSearchParams(location.search).get('youtube');
   if (yt) { history.replaceState(null, '', '/'); return renderSettings(yt === 'connected' ? '유튜브 채널을 연결했습니다.' : `연결 실패: ${yt.replace(/^error:/, '')}`); }
-  if (location.hash === '#samples') renderSamples(); else if (id) openProject(id); else renderNew();
+  if (location.hash.startsWith('#samples')) renderSamples(decodeURIComponent(location.hash.split('/')[1] || '')); else if (id) openProject(id); else renderNew();
 })();
+
+window.addEventListener('hashchange', () => { if (location.hash.startsWith('#samples')) renderSamples(decodeURIComponent(location.hash.split('/')[1] || '')); });

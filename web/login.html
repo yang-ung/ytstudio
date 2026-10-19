@@ -25,7 +25,7 @@
 document.getElementById('form').addEventListener('submit', async e => {
   e.preventDefault();
   const res = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: document.getElementById('pw').value }) });
-  if (res.ok) { location.href = '/'; return; }
+  if (res.ok) { location.href = '/' + location.hash; return; } // 받은 링크의 위치(#samples/…)를 로그인 뒤에도 유지
   const data = await res.json().catch(() => ({}));
   document.getElementById('err').textContent = data.error || '로그인하지 못했습니다.';
 });
