@@ -75,6 +75,12 @@ test('자동 검사: 인사로 시작, 안 닫힌 고리, 중간의 끝 신호, 
   assert.ok(codes.includes('hook-greeting'));
   assert.ok(codes.includes('loop-unclosed'));
   assert.ok(codes.includes('no-loop-ending'));
+  assert.ok(codes.includes('no-early-question'));
+  const doc = [scene('s1', 'hook', '물 밑 퇴적층만 7km예요.'), scene('s2', 'question', '바이칼호예요. 세계에서 가장 깊은 호수죠.'), scene('s3', 'payoff', '그리고 물 아래에는—')];
+  const docCodes = checkScript(doc, t, 'short').map(c => c.code);
+  assert.ok(docCodes.includes('filler-intro'));
+  assert.ok(docCodes.includes('dangling-end'));
+  assert.ok(!checkScript([scene('s1', 'hook', '사하라에 악어가 살았어요.'), scene('s2', 'question', '그럼 물은 어디서 왔을까요?')], t, 'short').some(c => c.code === 'no-early-question'));
   const long = [scene('s1', 'hook', '3천 년 된 꿀을 먹을 수 있어요.', { device: ['hook'] }), scene('s2', 'body', '정리하자면 꿀은 물이 적어요.', {}, { chapter: 1 })];
   const longCodes = checkScript(long, t, 'long').map(c => c.code);
   assert.ok(longCodes.includes('early-end-signal'));
