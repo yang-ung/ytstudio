@@ -97,7 +97,7 @@ async function localSynth(worker, req, outWav, label, { checkLength = false } = 
     for (let attempt = 0; ; attempt++) {
       const res = await worker.request({ ...req, out: raw });
       if (!res.ok) throw new Error(`${label} 실패: ${res.error}`);
-      if (!checkLength || attempt >= 2 || !tooLong(req.text, await durationOf(raw))) break;
+      if (!checkLength || attempt >= 2 || !tooLong(req.plain || req.text, await durationOf(raw))) break;
     }
     await ffmpeg(['-i', raw, '-af', trimEnds, '-ar', '48000', '-ac', '1', '-c:a', 'pcm_s16le', outWav]);
   } finally { rmSync(raw, { force: true }); }
@@ -162,7 +162,26 @@ const qwenDesignTTS = {
   async voices() { return []; },
 };
 
-const PROVIDERS = { say: sayTTS, melo: meloTTS, supertonic: supertonicTTS, qwen: qwenTTS, 'qwen-design': qwenDesignTTS };
+// Fish Audio S2(로컬, 연구·비상업 무료 / 상업은 별도 라이선스). 기준 녹음으로 목소리를 고정하고, 장면 역할에 맞는 감정 태그를 앞에 붙인다.
+// 태그는 읽히지 않고 말투만 바꾼다. 말 속도는 모델이 만든 자연스러운 속도를 그대로 쓴다(늘이고 줄이면 어색해진다).
+const FISH_MODEL = 'mlx-community/fish-audio-s2-pro-8bit';
+const FISH_TAGS = { hook: '[excited, storytelling]', question: '[curious]', reveal: '[storytelling]', twist: '[low voice, suspense]', payoff: '[satisfied, warm]' };
+export const fishVoiceFile = name => join(dataDir(), 'voices', `fish-${name || 'default'}.wav`);
+const fishTTS = {
+  id: 'fish',
+  name: 'Fish Audio S2',
+  available: () => existsSync(ttsPython()),
+  async synth(text, outWav, { role } = {}) {
+    const ref = fishVoiceFile(ttsSettings().voice);
+    const refText = existsSync(ref) ? readFileSync(ref.replace(/\.wav$/, '.txt'), 'utf8').trim() : '';
+    const tag = FISH_TAGS[role] || '';
+    await localSynth(pyWorker('fish', ttsPython(), [ttsScript(), 'mlx', FISH_MODEL], 'Fish Audio S2'),
+      { text: tag ? `${tag} ${text}` : text, plain: text, ...(existsSync(ref) ? { ref_audio: ref, ref_text: refText } : {}) }, outWav, 'Fish Audio S2', { checkLength: true });
+  },
+  async voices() { return ['default']; },
+};
+
+const PROVIDERS = { say: sayTTS, melo: meloTTS, supertonic: supertonicTTS, qwen: qwenTTS, 'qwen-design': qwenDesignTTS, fish: fishTTS };
 export const TTS_IDS = Object.keys(PROVIDERS);
 
 /** 기본값: 환경 변수 → 설정 화면에서 고른 음성 → MeloTTS → macOS 음성. */

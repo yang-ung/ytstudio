@@ -24,18 +24,25 @@ if engine == "supertonic":
         wav, _ = tts.synthesize(str(req["text"]), voice_style=styles[name], lang="ko", total_steps=int(req.get("steps", 16)), speed=float(req.get("speed", 1.0)))
         tts.save_audio(wav, req["out"])
 
-elif engine == "qwen":
+elif engine in ("qwen", "mlx"):  # mlx-audio 모델(Qwen3-TTS, Fish Audio S2 등)
     import numpy as np
     from mlx_audio.audio_io import write as audio_write
     from mlx_audio.tts.utils import load_model
+    from mlx_audio.utils import load_audio
 
     model = load_model(model_path=model_id)
+    refs = {}
 
     def synth(req):
         kw = dict(text=str(req["text"]), lang_code="korean", speed=float(req.get("speed", 1.0)), verbose=False)
-        for k in ("voice", "instruct", "ref_audio", "ref_text"):
+        for k in ("voice", "instruct", "ref_text"):
             if req.get(k):
                 kw[k] = req[k]
+        if req.get("ref_audio"):  # 기준 녹음은 한 번만 읽어 둔다
+            path = req["ref_audio"]
+            if path not in refs:
+                refs[path] = load_audio(path, sample_rate=model.sample_rate)
+            kw["ref_audio"] = refs[path]
         parts = [np.array(r.audio) for r in model.generate(**kw)]
         audio_write(req["out"], np.concatenate(parts), model.sample_rate, format="wav")
 
