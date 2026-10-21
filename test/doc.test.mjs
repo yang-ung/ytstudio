@@ -206,5 +206,6 @@ test('고쳐 쓴 장면에도 샷 상한이 걸린다', async () => {
   const a = await planAngles(t, project);
   const b = await planBeats(t, project, a.angles[a.chosen]);
   const { scenes } = await writeAndReview(t, project, { ...a, ...b });
-  for (const s of scenes) assert.ok(s.shots.length <= Math.max(1, Math.floor(s.targetSec / 4.5)), `${s.id}: ${s.shots.length}샷`);
+  const every = t.retention.short.shotEverySec;
+  for (const s of scenes) assert.ok(s.shots.length <= Math.max(1, Math.floor(s.targetSec / every)), `${s.id}: ${s.shots.length}샷`);
 });

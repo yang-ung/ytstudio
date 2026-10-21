@@ -132,7 +132,7 @@ async function renderSettings(msg = '') {
       <select id="set-model">${models.map(m => `<option value="${esc(m.id)}" ${m.id === st.video.model ? 'selected' : ''}>${esc(m.name)} · ${esc(m.price)}</option>`).join('')}<option value="__custom" ${known ? '' : 'selected'}>직접 입력</option></select>
       <input id="set-model-custom" placeholder="모델 주소 (예: fal-ai/...)" value="${known ? '' : esc(st.video.model)}" style="margin-top:6px;${known ? 'display:none' : ''}">` : ''}
       <label for="set-max">쇼츠 한 편당 영상 샷 수</label>
-      <input id="set-max" type="number" min="0" max="8" value="${st.video.maxShots}" style="width:120px">
+      <input id="set-max" type="number" min="0" max="12" value="${st.video.maxShots}" style="width:120px">
       <div class="muted" style="margin-top:4px">${st.video.provider === 'fal' && st.video.model.includes('hailuo') ? `예상 비용: 쇼츠 1편 약 $${(0.19 * st.video.maxShots).toFixed(2)}` : '비용은 모델 요금 × 샷 수'}</div>
     </div>
     <div class="form">
@@ -323,7 +323,7 @@ function drawDiscover() {
         <div class="row" style="justify-content:space-between"><span class="badge">${esc(templateName(x.templateId))} · ${x.format === 'long' ? '롱폼' : '숏폼'}</span><button class="small primary" data-use="${i}">이걸로 만들기</button></div>
         <b>${esc(x.topic)}</b>
         <div class="hookline" style="font-weight:400">“${esc(x.hook)}”</div>
-        <small>지금 만들 이유: ${esc(x.whyNow)}</small>
+        <small>지금 만들 이유: ${esc(x.whyNow)}</small>${x.storyFit ? `<small>이야기 적합도 ${x.storyFit}/10${x.storyWhy ? ` · ${esc(x.storyWhy)}` : ""}</small>` : ""}
         ${x.basedOn ? `<small class="muted">근거: ${esc(x.basedOn)}</small>` : ''}
       </div>`).join('')}</div></div>` : ''}
     <div class="discover">

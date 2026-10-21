@@ -95,7 +95,7 @@
   "visual": {
     "default": {
       "kind": "ai-image",
-      "style": "다큐멘터리 실사 사진, 자연광, 글자 없음"
+      "style": "밝고 선명한 영화 재연 스틸(시대 고증), 자연광과 살아 있는 색, 인물의 표정과 손 동작이 잘 보임, 글자 없음"
     }
   },
   "overlays": {},
@@ -132,7 +132,7 @@
       "결과를 뒤집는 반전"
     ],
     "short": {
-      "shotEverySec": 4.5,
+      "shotEverySec": 3.5,
       "maxSentenceChars": 70
     }
   },

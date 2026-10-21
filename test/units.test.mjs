@@ -182,3 +182,18 @@ test('음성용 숫자 읽기: 한자어·고유어 단위, 쉼표, 단위 기�
   assert.equal(readNumbers('20대 여성'), '이십 대 여성');
   assert.equal(readNumbers('숫자 없음'), '숫자 없음');
 });
+
+test('이야기 설계도: 정리하고, 주인공 샷에만 인물 묘사와 기준 그림을 붙인다', async () => {
+  const { normalizeStory, storyText } = await import('../lib/research.mjs');
+  const { lookFor } = await import('../lib/photos.mjs');
+  assert.equal(normalizeStory({ timeline: [] }), null);
+  const st = normalizeStory({ fit: 42, protagonist: { role: '제빵사', look: '40대, 흰 앞치마' }, setting: { place: '타이타닉', era: '1912', look: '기울어진 갑판' }, timeline: [{ event: '술을 마신다' }], outcome: '생존' });
+  assert.equal(st.fit, 10);
+  assert.match(storyText(st), /술을 마신다/);
+  const project = { data: { research: { story: st }, castRef: '/tmp/cast.png' } };
+  const cast = lookFor(project, { image: { cast: true } }), scenery = lookFor(project, { image: {} });
+  assert.match(cast.text, /흰 앞치마/);
+  assert.deepEqual(cast.refs, ['/tmp/cast.png']);
+  assert.ok(!/앞치마/.test(scenery.text) && /기울어진 갑판/.test(scenery.text));
+  assert.deepEqual(scenery.refs, []);
+});
