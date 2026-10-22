@@ -53,7 +53,7 @@ test('문장과 자막 조각을 나누고 시간을 글자 비율로 배분한�
 
 test('롱폼은 장 단위로 펼쳐지고 약 10분 분량이다', () => {
   const all = loadTemplates();
-  for (const t of all.values()) {
+  for (const t of [...all.values()].filter(t => t.variants.long)) { // 키즈처럼 숏폼만 있는 템플릿은 빼고
     const slots = expandStructure(t, 'long');
     const sec = slots.reduce((a, s) => a + s.sec, 0);
     assert.ok(sec >= 480 && sec <= 720, `${t.id} ${sec}s`);
@@ -227,4 +227,17 @@ test('레퍼런스 구조를 가진 프로젝트는 박자표대로 장면을 �
   const scenes = [{ id: 's1', role: 'hook', narration: '한 장인이 불상을 쪼개는 순간입니다.', shots: [{}] }, { id: 's2', role: 'twist', narration: '그런데요?', shots: [{}] }];
   const codes = checkScript(scenes, t, 'short').map(c => c.code);
   assert.ok(codes.includes('copied-phrase'));
+});
+
+test('키즈 템플릿: 조사 없이, 템플릿 캐릭터로 그림을 고정하고, 템플릿 목소리를 쓴다', async () => {
+  const { loadTemplates } = await import('../lib/templates.mjs');
+  const { needsResearch } = await import('../lib/research.mjs');
+  const { lookFor } = await import('../lib/photos.mjs');
+  const t = loadTemplates().get('kids-play');
+  assert.equal(needsResearch(t, { source: '' }), false);
+  assert.equal(t.madeForKids, true);
+  const look = lookFor({ data: { castRef: '/tmp/c.png' } }, { image: { cast: true } }, t);
+  assert.match(look.text, /노란 멜빵바지/);
+  assert.deepEqual(look.refs, ['/tmp/c.png']);
+  assert.equal(t.voice.tts.provider, 'qwen-design');
 });

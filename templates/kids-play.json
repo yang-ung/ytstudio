@@ -1,0 +1,30 @@
+{
+  "id": "kids-play",
+  "name": "키즈 놀이 쇼츠",
+  "genre": "키즈",
+  "description": "2~6세 아이가 보는 밝은 3D 애니메이션풍 쇼츠. 색·숫자·소리말을 반복하며 작은 놀이 하나를 끝까지 보여 준다.",
+  "tone": "유아(2~6세) 대상. 아주 짧은 문장(한 문장 10자 안팎), 소리말(퐁! 뿅! 펑! 데굴데굴)과 색·숫자를 리듬 있게 반복한다. 밝고 다정한 말투, 해요체. 무섭거나 위험하거나 따라 하면 다칠 행동, 음식 낭비, 놀림은 금지.",
+  "style": "doc",
+  "variants": {
+    "short": {
+      "targetSec": [18, 35],
+      "structure": [
+        { "role": "hook", "sec": 3, "rule": "주인공과 오늘의 놀잇감을 바로 보여 주고 소리말로 시작한다." },
+        { "role": "reveal", "count": 3, "sec": 5, "rule": "같은 행동을 색이나 숫자를 바꿔 반복한다. 반복할수록 조금씩 커지거나 많아진다." },
+        { "role": "payoff", "sec": 4, "rule": "가장 크고 신나는 마지막 반복(모든 색이 함께 등)과 웃는 표정으로 끝낸다." }
+      ]
+    }
+  },
+  "visual": { "default": { "kind": "ai-image", "style": "밝고 채도 높은 3D 애니메이션(픽사풍), 둥근 형태와 큰 눈의 귀여운 캐릭터, 단순하고 깨끗한 배경, 부드러운 햇빛, 글자 없음" } },
+  "cast": { "role": "주인공 아이 '토리'", "look": "네 살쯤 된 아이, 동그란 볼과 큰 갈색 눈, 짧은 갈색 머리, 노란 멜빵바지와 하늘색 티셔츠" },
+  "madeForKids": true,
+  "overlays": {},
+  "captions": { "short": "bold-center" },
+  "palette": { "bg": "#fff6d6", "fg": "#ffffff", "accent": "#ff5fa2" },
+  "voice": { "rate": 1.0, "tts": { "provider": "qwen-design", "instruct": "20대 후반 한국 여성, 아이에게 말하듯 밝고 다정한 목소리, 또렷한 발음, 리듬감 있게" } },
+  "music": { "mood": "happy", "volume": 0.12 },
+  "package": { "titleCount": 5, "thumbnailText": "색·소리말 6자 이내" },
+  "pinnedTitle": { "short": true, "long": false },
+  "retention": { "hookTypes": ["놀잇감과 소리말", "색 바꾸기 반복", "점점 커지는 결과"], "short": { "shotEverySec": 3, "maxSentenceChars": 30 } },
+  "pace": "calm"
+}

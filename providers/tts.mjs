@@ -10,6 +10,8 @@ import { createHash } from 'node:crypto';
 import { dirname } from 'node:path';
 
 const ttsSettings = () => getSettings().tts || {};
+// 템플릿이 정한 목소리(voice.tts)가 있으면 설정보다 앞선다
+const ttsFor = opts => ({ ...ttsSettings(), ...(opts?.tts || {}) });
 
 const tmpFile = ext => join(tmpdir(), `yts-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`);
 
@@ -116,8 +118,9 @@ const supertonicTTS = {
   id: 'supertonic',
   name: 'Supertonic 3',
   available: () => existsSync(ttsPython()),
-  async synth(text, outWav, { rate = 1 } = {}) {
-    const { voice } = ttsSettings();
+  async synth(text, outWav, opts = {}) {
+    const { rate = 1 } = opts;
+    const { voice } = ttsFor(opts);
     await localSynth(pyWorker('supertonic', ttsPython(), [ttsScript(), 'supertonic'], 'Supertonic'), { text, voice: SUPERTONIC_VOICES.includes(voice) ? voice : 'F1', speed: rate }, outWav, 'Supertonic');
   },
   async voices() { return SUPERTONIC_VOICES; },
@@ -127,8 +130,9 @@ const qwenTTS = {
   id: 'qwen',
   name: 'Qwen3-TTS',
   available: () => existsSync(ttsPython()),
-  async synth(text, outWav, { rate = 1 } = {}) {
-    const { voice, instruct } = ttsSettings();
+  async synth(text, outWav, opts = {}) {
+    const { rate = 1 } = opts;
+    const { voice, instruct } = ttsFor(opts);
     await localSynth(qwenWorker('custom'), { text, voice: QWEN_VOICES.includes(voice) ? voice : 'Sohee', instruct, speed: rate }, outWav, 'Qwen3-TTS', { checkLength: true });
   },
   async voices() { return QWEN_VOICES; },
@@ -154,8 +158,9 @@ const qwenDesignTTS = {
   id: 'qwen-design',
   name: 'Qwen3-TTS 목소리 설계',
   available: () => existsSync(ttsPython()),
-  async synth(text, outWav, { rate = 1 } = {}) {
-    const { instruct } = ttsSettings();
+  async synth(text, outWav, opts = {}) {
+    const { rate = 1 } = opts;
+    const { instruct } = ttsFor(opts);
     const ref = await designedRef(instruct || DEFAULT_INSTRUCT);
     await localSynth(qwenWorker('base'), { text, ref_audio: ref.file, ref_text: ref.text, speed: rate }, outWav, 'Qwen3-TTS', { checkLength: true });
   },
@@ -171,8 +176,9 @@ const fishTTS = {
   id: 'fish',
   name: 'Fish Audio S2',
   available: () => existsSync(ttsPython()),
-  async synth(text, outWav, { role } = {}) {
-    const ref = fishVoiceFile(ttsSettings().voice);
+  async synth(text, outWav, opts = {}) {
+    const { role } = opts;
+    const ref = fishVoiceFile(ttsFor(opts).voice);
     const refText = existsSync(ref) ? readFileSync(ref.replace(/\.wav$/, '.txt'), 'utf8').trim() : '';
     const tag = FISH_TAGS[role] || '';
     await localSynth(pyWorker('fish', ttsPython(), [ttsScript(), 'mlx', FISH_MODEL], 'Fish Audio S2'),

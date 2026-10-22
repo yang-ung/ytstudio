@@ -65,7 +65,7 @@ const redirectUri = req => `${PUBLIC_ORIGIN || `http://${req.headers.host}`}/api
 /** 완성 영상을 유튜브에 올린다. 오래 걸릴 수 있어 백그라운드로 돌리고 결과는 프로젝트에 남긴다. */
 function startUpload(p, meta) {
   uploads.set(p.id, 0);
-  uploadVideo({ path: p.data.render.path, thumbnailPath: p.data.package?.thumbnailPath, ...meta, onProgress: n => uploads.set(p.id, n) })
+  uploadVideo({ path: p.data.render.path, thumbnailPath: p.data.package?.thumbnailPath, madeForKids: Boolean(loadTemplates().get(p.templateId)?.madeForKids), ...meta, onProgress: n => uploads.set(p.id, n) })
     .then(r => ({ status: 'done', ...r }), e => ({ status: 'error', error: e.message }))
     .then(result => {
       const fresh = getProject(p.id);
