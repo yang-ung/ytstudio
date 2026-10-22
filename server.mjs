@@ -132,7 +132,7 @@ async function api(req, res, url) {
   if (parts[0] === 'references') {
     if (m === 'GET' && parts[1] === 'chart') {
       try { return send(res, 200, { ...(await shortsChart({ category: url.searchParams.get('category') || 'all', period: url.searchParams.get('period') || 'weekly' })), categories: CHART_CATEGORIES, periods: CHART_PERIODS, analyzed: listReferences() }); }
-      catch (e) { throw new HttpError(502, e.message); }
+      catch (e) { throw new HttpError(424, e.message); } // 502는 Cloudflare가 자기 오류 화면으로 바꿔 버린다
     }
     if (m === 'GET' && !parts[1]) return send(res, 200, listReferences());
     if (parts[1] && m === 'GET') {
