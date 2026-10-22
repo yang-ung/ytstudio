@@ -44,6 +44,10 @@ elif engine in ("qwen", "mlx"):  # mlx-audio 모델(Qwen3-TTS, Fish Audio S2 등
                 refs[path] = load_audio(path, sample_rate=model.sample_rate)
             kw["ref_audio"] = refs[path]
         parts = [np.array(r.audio) for r in model.generate(**kw)]
+        if not parts:  # 가끔 아무 소리도 만들지 않는다: 한 번 더 시도
+            parts = [np.array(r.audio) for r in model.generate(**kw)]
+        if not parts:
+            raise RuntimeError("음성이 만들어지지 않았습니다(문장이 너무 짧을 수 있음)")
         audio_write(req["out"], np.concatenate(parts), model.sample_rate, format="wav")
 
 else:

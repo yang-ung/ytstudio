@@ -248,3 +248,10 @@ test('연도 숫자는 세지 않고 바로 보여 준다', async () => {
   assert.ok(!/class="ov big count"/.test(year.html) && year.html.includes('1991년'));
   assert.match(overlayHtml({ type: 'count', value: 520, unit: 'km', label: '' }, { t0: 0, end: 3 }).html, /class="ov big count"/);
 });
+
+test('아주 짧은 문장은 앞(첫 문장이면 뒤) 문장에 붙여 읽는다', async () => {
+  const { mergeTiny } = await import('../lib/voice.mjs');
+  assert.deepEqual(mergeTiny(['빨간 차, 톡!', '출발해요!', '하나!']), ['빨간 차, 톡! 출발해요! 하나!']);
+  assert.deepEqual(mergeTiny(['하나!', '노란 차가 출발해요.']), ['하나! 노란 차가 출발해요.']);
+  assert.deepEqual(mergeTiny(['바이칼호는 깊어요.', '왜 그럴까요?']), ['바이칼호는 깊어요.', '왜 그럴까요?']);
+});
