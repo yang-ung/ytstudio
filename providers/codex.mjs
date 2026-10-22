@@ -15,8 +15,23 @@ const CANDIDATES = () => [...new Set([process.env.YTS_CODEX_MODEL, codexConfigur
 let workingModel = null;
 export const CODEX_MODEL = () => workingModel || CANDIDATES()[0];
 
-/** Responses API(스트리밍)를 호출하고 이벤트 목록을 돌려준다. */
-export async function codexResponses(body, { signal } = {}) {
+// 응답 스트림 안에서 오는 일시 오류(서버 과부하·속도 제한·내부 오류)도 다시 시도한다. HTTP 단계 재시도만으로는 못 잡는다.
+const TRANSIENT = /overloaded|server_is_overloaded|rate.?limit|server_error|temporarily|try again|timed? ?out|fetch failed|ECONNRESET|socket hang up/i;
+export const isTransient = e => TRANSIENT.test(String(e?.message || e));
+
+/** Responses API(스트리밍)를 호출하고 이벤트 목록을 돌려준다. 일시 오류는 6·15·30·60초 쉬고 다시 시도한다. */
+export async function codexResponses(body, opts = {}) {
+  const waits = (process.env.YTS_RETRY_WAITS || '6,15,30,60').split(',').map(Number);
+  for (let attempt = 0; ; attempt++) {
+    try { return await callOnce(body, opts); }
+    catch (e) {
+      if (!isTransient(e) || attempt >= waits.length || opts.signal?.aborted) throw e;
+      await new Promise(r => setTimeout(r, waits[attempt] * 1000));
+    }
+  }
+}
+
+async function callOnce(body, { signal } = {}) {
   const { accessToken, accountId } = await codexCredentials();
   const headers = { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' };
   if (accountId) headers['chatgpt-account-id'] = accountId;

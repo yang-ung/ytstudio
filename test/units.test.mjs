@@ -292,3 +292,10 @@ test('그림 검사: 틀린 그림을 고칠 묘사와 함께 잡아낸다', asy
   assert.match(r[0].fixPrompt, /얼굴/);
   assert.equal(r[1].ok, true);
 });
+
+test('OpenAI 일시 오류(과부하 등)는 다시 시도할 오류로 본다', async () => {
+  const { isTransient } = await import('../providers/codex.mjs');
+  assert.ok(isTransient(new Error('OpenAI 응답 실패: {"message":"Our servers are currently overloaded. Please try again later.","code":"server_is_overloaded"}')));
+  assert.ok(isTransient(new Error('fetch failed')));
+  assert.ok(!isTransient(new Error('OpenAI 호출 실패(400): invalid request')));
+});
