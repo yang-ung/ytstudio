@@ -146,5 +146,12 @@ test('레퍼런스 API: 차트를 읽고, 분석 결과로 구조를 따르는 �
     const p = await call('/api/projects', { method: 'POST', body: { templateId: 'world-doc', format: 'short', topic: '물풍선 실험', referenceId: 'Fi1E25whE_M', autoRun: false } });
     assert.equal(p.status, 201);
     assert.deepEqual(p.body.data.reference.structure.map(s => [s.role, s.shots]), [['hook', 2], ['payoff', 2]]);
+    // 기획·대본을 돌려도 레퍼런스 구조가 남아 장면 수가 박자표와 같다
+    await call(`/api/projects/${p.body.id}/run`, { method: 'POST', body: { steps: ['plan', 'script'] } });
+    let done;
+    for (let i = 0; i < 200 && (done = (await call(`/api/projects/${p.body.id}`)).body).running; i++) await new Promise(r => setTimeout(r, 50));
+    assert.equal(done.status, 'done', done.error);
+    assert.ok(done.data.reference);
+    assert.deepEqual(done.data.scenes.map(s => s.role), ['hook', 'payoff']);
   } finally { chart.close(); }
 });
