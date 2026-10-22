@@ -286,6 +286,64 @@ async function renderSamples(groupId = '') {
   });
 }
 
+/* ---------- 레퍼런스 ---------- */
+const BEAT_LABELS = { hook: '훅', question: '궁금증', reveal: '전개', twist: '반전', payoff: '결말', cta: '행동 요청' };
+async function renderReferences(category = state.refCategory || 'all', period = state.refPeriod || 'weekly') {
+  state.view = 'references'; state.current = null; state.refCategory = category; state.refPeriod = period; renderList();
+  if (location.hash !== '#references') history.replaceState(null, '', '#references');
+  $('#main').innerHTML = '<h2>레퍼런스</h2><div class="muted">쇼츠 차트를 불러오는 중…</div>';
+  let d;
+  try { d = await api(`/references/chart?category=${category}&period=${period}`); } catch (e) { $('#main').innerHTML = `<h2>레퍼런스</h2><div class="alert">${esc(e.message)}</div>`; return; }
+  const done = new Map(d.analyzed.map(a => [a.id, a]));
+  $('#main').innerHTML = `
+    <h2>레퍼런스</h2>
+    <div class="sub">한국 쇼츠 조회수 차트(플레이보드)입니다. 영상을 분석하면 구조(몇 초에 훅·반전, 컷 수, 화면 방식)를 뽑고, 그 구조로 우리 대본·화면을 새로 만들 수 있습니다. 문장과 화면은 따라 하지 않습니다.</div>
+    <div class="row" style="margin:8px 0 14px">
+      <select id="ref-cat">${Object.entries(d.categories).map(([k, v]) => `<option value="${k}" ${k === category ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>
+      <select id="ref-period">${Object.entries(d.periods).map(([k, v]) => `<option value="${k}" ${k === period ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>
+      <span class="muted">${esc(new Date(d.fetchedAt).toLocaleString('ko-KR'))} 기준</span>
+    </div>
+    ${d.analyzed.length ? `<div class="section"><h3>분석한 영상</h3><div class="row" style="flex-wrap:wrap;gap:6px">${d.analyzed.map(a => `<button class="small" data-ref-open="${esc(a.id)}">${esc((a.title || a.id).slice(0, 30))} · ${a.status === 'done' ? esc(a.format || '완료') : a.status === 'running' ? '분석 중' : '실패'}</button>`).join('')}</div></div>` : ''}
+    <div class="ref-grid">${d.items.map((v, i) => `
+      <figure class="ref-card">
+        <a href="${esc(v.url)}" target="_blank" rel="noopener"><img src="${esc(v.thumbnail)}" alt="" loading="lazy"></a>
+        <figcaption><b>${i + 1}. ${esc(v.title.slice(0, 60))}</b><small>${esc(v.channel)} · 조회 ${fmtViews(v.views)}</small>
+          ${done.get(v.id)?.status === 'done' ? `<button class="small" data-ref-open="${esc(v.id)}">분석 보기</button>` : `<button class="small primary" data-ref-analyze="${esc(v.id)}" data-title="${esc(v.title)}" data-channel="${esc(v.channel)}" data-views="${v.views}">${done.get(v.id)?.status === 'running' ? '분석 중…' : '분석'}</button>`}
+        </figcaption>
+      </figure>`).join('')}</div>`;
+  $('#ref-cat').addEventListener('change', e => renderReferences(e.target.value, period));
+  $('#ref-period').addEventListener('change', e => renderReferences(category, e.target.value));
+}
+
+async function renderReference(id) {
+  state.view = 'reference'; state.current = null; renderList();
+  history.replaceState(null, '', `#references/${id}`);
+  const r = await api(`/references/${id}`);
+  clearTimeout(state.poll);
+  if (r.status === 'running') {
+    $('#main').innerHTML = `<h2>레퍼런스 분석</h2><div class="muted">${esc(r.step || '분석 중')}… (1~2분)</div>`;
+    state.poll = setTimeout(() => state.view === 'reference' && renderReference(id), 4000);
+    return;
+  }
+  if (r.status === 'error') { $('#main').innerHTML = `<h2>레퍼런스 분석</h2><div class="alert">실패: ${esc(r.error)}</div><button class="small" data-ref-analyze="${esc(id)}" data-force="1" data-title="${esc(r.meta?.title || '')}">다시 분석</button>`; return; }
+  const tpl = state.templates.filter(t => t.formats.short);
+  $('#main').innerHTML = `
+    <h2>${esc(r.meta?.title || id)}</h2>
+    <div class="sub">${esc(r.meta?.channel || '')} · 조회 ${fmtViews(r.meta?.views || 0)} · <a href="${esc(r.meta?.url || '')}" target="_blank" rel="noopener">유튜브에서 보기</a> · <a href="#references">목록으로</a></div>
+    ${r.sheetUrl ? `<img class="evsheet" src="${esc(r.sheetUrl)}" alt="샷 모아보기">` : ''}
+    <div class="section"><h3>${esc(r.format)} — ${esc(r.summary)}</h3>
+      <div class="muted">길이 ${r.durationSec}초 · 컷 ${r.cuts}번(샷당 ${r.avgShotSec}초) · 초당 ${r.charsPerSec}글자</div>
+      <ul><li>첫 문장 유형: ${esc(r.hookType)}</li>${r.whyItWorks.map(w => `<li>${esc(w)}</li>`).join('')}<li>화면: ${esc(r.visualStyle)}</li><li>목소리: ${esc(r.voice)}</li></ul></div>
+    <div class="section"><h3>박자표</h3><table class="beats"><tr><th>시작</th><th>역할</th><th>길이</th><th>컷</th><th>하는 일</th><th>화면</th></tr>
+      ${r.beats.map(b => `<tr><td>${b.start}초</td><td>${esc(BEAT_LABELS[b.role] || b.role)}</td><td>${b.sec}초</td><td>${b.shots}</td><td>${esc(b.technique)}</td><td>${esc(b.visual)}</td></tr>`).join('')}</table></div>
+    <div class="section"><h3>이 구조로 만들기</h3>
+      <div class="muted">구조(박자·컷 수)만 따르고 대본·화면은 새로 만듭니다. 레퍼런스와 12자 넘게 같은 구절이 나오면 고쳐 씁니다.</div>
+      <label for="ref-topic">주제</label><input id="ref-topic" placeholder="새 주제" value="${esc(r.topicIdeas[0] || '')}">
+      <div class="row" style="margin-top:6px;flex-wrap:wrap;gap:6px">${r.topicIdeas.map(t => `<button class="small" data-ref-idea="${esc(t)}">${esc(t)}</button>`).join('')}</div>
+      <label for="ref-tpl">템플릿</label><select id="ref-tpl">${tpl.map(t => `<option value="${esc(t.id)}" ${t.id === 'world-doc' ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select>
+      <div class="row end" style="margin-top:10px"><button class="primary" data-ref-make="${esc(id)}">이 구조로 만들기</button></div></div>`;
+}
+
 /* ---------- 주제 찾기 ---------- */
 const fmtViews = n => (n >= 1e8 ? `${(n / 1e8).toFixed(1)}억` : n >= 1e4 ? `${Math.round(n / 1e4)}만` : `${n}`);
 const ago = iso => { if (!iso) return ''; const h = Math.round((Date.now() - new Date(iso)) / 3600e3); return h < 1 ? '방금' : h < 24 ? `${h}시간 전` : `${Math.round(h / 24)}일 전`; };
@@ -628,6 +686,21 @@ document.addEventListener('click', async e => {
     if (el.id === 'new-btn') return renderNew();
     if (el.id === 'discover-btn') return renderDiscover();
     if (el.id === 'samples-btn') return renderSamples();
+    if (el.id === 'references-btn') return renderReferences();
+    if (el.dataset.refOpen) return renderReference(el.dataset.refOpen);
+    if (el.dataset.refIdea) { $('#ref-topic').value = el.dataset.refIdea; return; }
+    if (el.dataset.refAnalyze) {
+      el.disabled = true; el.textContent = '분석 중…';
+      await api(`/references/${el.dataset.refAnalyze}/analyze`, { method: 'POST', body: { force: Boolean(el.dataset.force), meta: { title: el.dataset.title, channel: el.dataset.channel, views: Number(el.dataset.views) } } });
+      return renderReference(el.dataset.refAnalyze);
+    }
+    if (el.dataset.refMake) {
+      const topic = $('#ref-topic').value.trim();
+      if (!topic) return toast('주제를 입력하세요.');
+      const p = await api('/projects', { method: 'POST', body: { templateId: $('#ref-tpl').value, format: 'short', topic, referenceId: el.dataset.refMake } });
+      await loadProjects();
+      return openProject(p.id);
+    }
     if (el.dataset.sync !== undefined) return syncPair(el.dataset.sync, Number(el.dataset.at), Number(el.dataset.sound || 0));
     if (el.dataset.pause !== undefined) { document.querySelectorAll(`[data-pair="${el.dataset.pause}"] video`).forEach(v => v.pause()); return; }
     if (el.id === 'evals-btn' || el.id === 'ev-back') return renderEvals();
@@ -710,6 +783,8 @@ document.addEventListener('input', e => { if (state.view === 'project' && e.targ
   const id = Number(new URLSearchParams(location.search).get('p'));
   const yt = new URLSearchParams(location.search).get('youtube');
   if (yt) { history.replaceState(null, '', '/'); return renderSettings(yt === 'connected' ? '유튜브 채널을 연결했습니다.' : `연결 실패: ${yt.replace(/^error:/, '')}`); }
+  if (location.hash.startsWith('#references/')) return renderReference(decodeURIComponent(location.hash.split('/')[1]));
+  if (location.hash === '#references') return renderReferences();
   if (location.hash.startsWith('#samples')) renderSamples(decodeURIComponent(location.hash.split('/')[1] || '')); else if (id) openProject(id); else renderNew();
 })();
 

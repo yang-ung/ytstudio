@@ -12,6 +12,7 @@ import { getTTS } from './providers/tts.mjs';
 import { YT_CATEGORIES, googleTrends, suggestTopics, youtubePopular } from './lib/trends.mjs';
 import { DEFAULT_TOPICS, getEval, listEvals, startEval } from './lib/evals.mjs';
 import { publicSettings, updateSettings } from './lib/settings.mjs';
+import { CHART_CATEGORIES, CHART_PERIODS, getReference, listReferences, referenceStructure, shortsChart, startAnalysis } from './lib/references.mjs';
 import { PRIVACY, authUrl, disconnect, finishAuth, uploadVideo, youtubeStatus } from './lib/youtube.mjs';
 import { COOKIE, allowLoginAttempt, authEnabled, checkInvite, checkPassword, clearLoginAttempts, cookieValue, issueSession, validSession } from './lib/auth.mjs';
 
@@ -128,6 +129,24 @@ async function api(req, res, url) {
     }
     if (m === 'POST' && parts[1] === 'disconnect') return send(res, 200, await disconnect());
   }
+  if (parts[0] === 'references') {
+    if (m === 'GET' && parts[1] === 'chart') {
+      try { return send(res, 200, { ...(await shortsChart({ category: url.searchParams.get('category') || 'all', period: url.searchParams.get('period') || 'weekly' })), categories: CHART_CATEGORIES, periods: CHART_PERIODS, analyzed: listReferences() }); }
+      catch (e) { throw new HttpError(502, e.message); }
+    }
+    if (m === 'GET' && !parts[1]) return send(res, 200, listReferences());
+    if (parts[1] && m === 'GET') {
+      const ref = getReference(String(parts[1]));
+      if (!ref) throw new HttpError(404, '분석한 적 없는 영상입니다.');
+      const sheet = join(dataDir(), 'references', ref.id, 'sheet.jpg');
+      return send(res, 200, { ...ref, sheetUrl: existsSync(sheet) ? `/reference-media/${ref.id}/sheet.jpg?v=${Math.round(statSync(sheet).mtimeMs)}` : null });
+    }
+    if (parts[1] && parts[2] === 'analyze' && m === 'POST') {
+      const b = await readJson(req);
+      const meta = { title: String(b.meta?.title || '').slice(0, 200), channel: String(b.meta?.channel || '').slice(0, 80), views: Number(b.meta?.views) || 0, url: `https://www.youtube.com/shorts/${parts[1]}` };
+      try { return send(res, 202, startAnalysis(String(parts[1]), meta, { force: Boolean(b.force) })); } catch (e) { throw new HttpError(400, e.message); }
+    }
+  }
   if (m === 'GET' && parts[0] === 'samples') return send(res, 200, listSamples());
   if (parts[0] === 'evals') {
     if (m === 'GET' && !parts[1]) return send(res, 200, { evals: listEvals(), defaultTopics: DEFAULT_TOPICS });
@@ -173,7 +192,15 @@ async function api(req, res, url) {
       if (!FORMATS[b.format] || !t.variants[b.format]) throw new HttpError(400, '이 템플릿이 지원하지 않는 형식입니다.');
       const topic = String(b.topic || '').trim();
       if (!topic) throw new HttpError(400, '주제를 입력하세요.');
-      const p = createProject({ templateId: t.id, format: b.format, topic: topic.slice(0, 200), source: String(b.source || '').slice(0, 20000), notes: String(b.notes || '').slice(0, 2000) });
+      let reference = null;
+      if (b.referenceId) { // 잘 된 쇼츠의 구조(박자표)를 따라 만든다
+        const ref = getReference(String(b.referenceId));
+        if (ref?.status !== 'done') throw new HttpError(400, '레퍼런스 분석이 끝난 뒤에 만들 수 있습니다.');
+        if (b.format !== 'short') throw new HttpError(400, '레퍼런스 따라 만들기는 숏폼만 됩니다.');
+        reference = { id: ref.id, meta: ref.meta, format: ref.format, summary: ref.summary, hookType: ref.hookType, whyItWorks: ref.whyItWorks, visualStyle: ref.visualStyle, structure: referenceStructure(ref), transcript: ref.transcript };
+      }
+      let p = createProject({ templateId: t.id, format: b.format, topic: topic.slice(0, 200), source: String(b.source || '').slice(0, 20000), notes: String(b.notes || '').slice(0, 2000) });
+      if (reference) { p.data.reference = reference; p = saveProject(p); }
       if (b.autoRun !== false) startJob(p.id, b.through === 'script' ? ['plan', 'script'] : STEPS);
       return send(res, 201, view(getProject(p.id)));
     }
@@ -297,7 +324,10 @@ function serveFile(res, file, cache = 'no-cache') {
 function serveMedia(req, res, url) {
   const [, kind, id, ...rest] = url.pathname.split('/');
   let base, file;
-  if (kind === 'samples-media') { // /samples-media/<파일>
+  if (kind === 'reference-media') { // /reference-media/<영상 id>/sheet.jpg
+    if (!/^[\w-]{11}$/.test(id || '') || rest.join('/') !== 'sheet.jpg') { res.writeHead(404); return res.end(); }
+    base = resolve(dataDir(), 'references', id); file = resolve(base, 'sheet.jpg');
+  } else if (kind === 'samples-media') { // /samples-media/<파일>
     const name = decodeURIComponent(id || '');
     if (!SAMPLE_FILE.test(name) || rest.length) { res.writeHead(404); return res.end(); }
     base = resolve(samplesDir()); file = resolve(base, name);
@@ -359,12 +389,12 @@ export function createApp() {
         return send(res, 200, { ok: true });
       }
       if (authEnabled() && !validSession(cookieValue(req)) && !PUBLIC_FILES.has(url.pathname)) {
-        if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/media/') || url.pathname.startsWith('/samples-media/')) throw new HttpError(401, '로그인이 필요합니다.');
+        if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/media/') || url.pathname.startsWith('/samples-media/') || url.pathname.startsWith('/reference-media/')) throw new HttpError(401, '로그인이 필요합니다.');
         res.writeHead(302, { Location: '/login.html' });
         return res.end();
       }
       if (url.pathname.startsWith('/api/')) return await api(req, res, url);
-      if (url.pathname.startsWith('/media/') || url.pathname.startsWith('/samples-media/')) return serveMedia(req, res, url);
+      if (url.pathname.startsWith('/media/') || url.pathname.startsWith('/samples-media/') || url.pathname.startsWith('/reference-media/')) return serveMedia(req, res, url);
       const rel = url.pathname === '/' ? 'index.html' : normalize(url.pathname).replace(/^[/\\]+/, '');
       const file = resolve(ROOT, 'web', rel);
       if (!file.startsWith(resolve(ROOT, 'web') + sep)) { res.writeHead(403); return res.end(); }

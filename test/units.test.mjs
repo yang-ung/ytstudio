@@ -197,3 +197,34 @@ test('이야기 설계도: 정리하고, 주인공 샷에만 인물 묘사와 �
   assert.ok(!/앞치마/.test(scenery.text) && /기울어진 갑판/.test(scenery.text));
   assert.deepEqual(scenery.refs, []);
 });
+
+test('레퍼런스: 차트 파싱, 박자표, 구조 변환, 베낀 구절 검사', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { parseChart, buildBeats, referenceStructure, longestOverlap } = await import('../lib/references.mjs');
+  const items = parseChart(readFileSync(new URL('./fixtures/playboard-chart.html', import.meta.url), 'utf8'));
+  assert.equal(items.length, 2);
+  assert.equal(items[0].id, 'Fi1E25whE_M');
+  assert.equal(items[0].views, 44943726);
+  assert.match(items[0].channel, /리아차차/);
+  const segments = [{ start: 0, end: 2, text: '가' }, { start: 2, end: 5, text: '나다' }, { start: 5, end: 9, text: '라마바' }, { start: 9, end: 12, text: '사' }];
+  const beats = buildBeats([{ from: 0, to: 0, role: 'hook', technique: '장면' }, { from: 2, to: 3, role: 'twist' }, { from: 1, to: 1, role: 'weird' }], segments, [1, 3, 6, 10], 12.5);
+  assert.deepEqual(beats.map(b => [b.role, b.start, b.sec]), [['hook', 0, 2], ['reveal', 2, 3], ['twist', 5, 7.5]]);
+  assert.equal(beats[0].shots, 2, '첫 구간은 첫 샷 + 그 안의 컷');
+  const st = referenceStructure({ beats });
+  assert.equal(st.length, 3);
+  assert.match(st[0].rule, /레퍼런스의 같은 구간/);
+  assert.equal(longestOverlap('태국의 한 장인이 불상을 쪼개는 순간', '어느 날 한 장인이 불상을 쪼개는 순간이 왔다'), '한장인이불상을쪼개는순간');
+});
+
+test('레퍼런스 구조를 가진 프로젝트는 박자표대로 장면을 펼치고, 베낀 구절을 실패로 잡는다', async () => {
+  const { loadTemplates, expandStructure, templateFor } = await import('../lib/templates.mjs');
+  const { checkScript } = await import('../lib/retention.mjs');
+  const structure = [{ role: 'hook', sec: 3, shots: 2, rule: 'r1' }, { role: 'twist', sec: 6, shots: 3, rule: 'r2' }];
+  const p = { templateId: 'world-doc', format: 'short', data: { reference: { structure, transcript: '태국의 한 장인이 불상을 쪼개는 순간 오열합니다' } } };
+  const t = templateFor(p);
+  assert.deepEqual(expandStructure(t, 'short').map(s => [s.role, s.sec, s.shots]), [['hook', 3, 2], ['twist', 6, 3]]);
+  assert.equal(loadTemplates().get('world-doc').variants.short.structure.length > 2, true, '원본 템플릿은 그대로');
+  const scenes = [{ id: 's1', role: 'hook', narration: '한 장인이 불상을 쪼개는 순간입니다.', shots: [{}] }, { id: 's2', role: 'twist', narration: '그런데요?', shots: [{}] }];
+  const codes = checkScript(scenes, t, 'short').map(c => c.code);
+  assert.ok(codes.includes('copied-phrase'));
+});

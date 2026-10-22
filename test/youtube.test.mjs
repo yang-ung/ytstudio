@@ -126,3 +126,25 @@ test('음성 설정: 허용된 모델만 저장하고 설명은 300자로 자른
   assert.equal(updateSettings({ tts: { provider: 'rm -rf', voice: '../x' } }).tts.provider, 'qwen-design');
   assert.equal(updateSettings({ tts: { provider: 'supertonic', voice: 'M2' } }).tts.voice, 'M2');
 });
+
+test('레퍼런스 API: 차트를 읽고, 분석 결과로 구조를 따르는 프로젝트를 만든다', async () => {
+  const { readFileSync, mkdirSync } = await import('node:fs');
+  const html = readFileSync(new URL('./fixtures/playboard-chart.html', import.meta.url), 'utf8');
+  const chart = createServer((req, res) => { res.writeHead(req.url.includes('most-viewed-all-videos-in-south-korea-weekly') ? 200 : 404); res.end(html); });
+  await new Promise(r => chart.listen(0, '127.0.0.1', r));
+  process.env.YTS_CHART_BASE = `http://127.0.0.1:${chart.address().port}`;
+  try {
+    const c = await call('/api/references/chart?category=all&period=weekly');
+    assert.equal(c.status, 200);
+    assert.equal(c.body.items[0].id, 'Fi1E25whE_M');
+    assert.equal((await call('/api/references/zzzzzzzzzzz')).status, 404);
+    // 분석이 끝난 레퍼런스(분석 단계는 외부 도구가 필요해 여기서는 결과 파일로 대신한다)
+    mkdirSync(join(dir, 'references', 'Fi1E25whE_M'), { recursive: true });
+    writeFileSync(join(dir, 'references', 'Fi1E25whE_M', 'analysis.json'), JSON.stringify({ id: 'Fi1E25whE_M', status: 'done', meta: { title: '워터볼' }, format: '실험형', summary: 's', hookType: 'h', whyItWorks: ['w'], visualStyle: 'v', voice: 'x', topicIdeas: [], transcript: '알록달록', beats: [{ role: 'hook', start: 0, sec: 3, shots: 2, technique: 't', visual: 'v', chars: 10 }, { role: 'payoff', start: 3, sec: 5, shots: 2, technique: 't2', visual: '', chars: 20 }] }));
+    assert.equal((await call('/api/references')).body[0].format, '실험형');
+    assert.equal((await call('/api/projects', { method: 'POST', body: { templateId: 'world-doc', format: 'long', topic: 'x', referenceId: 'Fi1E25whE_M', autoRun: false } })).status, 400, '롱폼은 안 된다');
+    const p = await call('/api/projects', { method: 'POST', body: { templateId: 'world-doc', format: 'short', topic: '물풍선 실험', referenceId: 'Fi1E25whE_M', autoRun: false } });
+    assert.equal(p.status, 201);
+    assert.deepEqual(p.body.data.reference.structure.map(s => [s.role, s.shots]), [['hook', 2], ['payoff', 2]]);
+  } finally { chart.close(); }
+});
