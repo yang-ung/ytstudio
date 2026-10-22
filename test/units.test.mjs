@@ -274,3 +274,21 @@ test('배경음악: 분위기별 곡을 영상마다 돌려 쓰고, CC BY 곡은
   assert.equal(musicCredit(join(dir, 'tense-investigations.mp3')), '');
   delete process.env.YTS_MUSIC_DIR;
 });
+
+test('그림 검사: 틀린 그림을 고칠 묘사와 함께 잡아낸다', async () => {
+  process.env.YTS_LLM = 'mock';
+  const { mkdtempSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { ffmpeg } = await import('../lib/proc.mjs');
+  const { checkImages } = await import('../lib/imagecheck.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'yts-check-'));
+  const png = join(dir, 'a.png');
+  await ffmpeg(['-f', 'lavfi', '-i', 'color=c=gray:s=64x96', '-frames:v', '1', png]);
+  const items = [0, 1].map(i => ({ scene: { narration: '제빵사가 술을 마십니다.' }, shot: { id: `s1-${i}`, image: { prompt: '술잔을 든 제빵사', cast: true }, photo: { path: png } } }));
+  const r = await checkImages({ data: {} }, { cast: null }, items, dir);
+  assert.equal(r[0].ok, false);
+  assert.equal(r[0].problem, 'face_cut');
+  assert.match(r[0].fixPrompt, /얼굴/);
+  assert.equal(r[1].ok, true);
+});

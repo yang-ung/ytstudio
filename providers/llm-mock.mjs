@@ -44,6 +44,7 @@ export function mockGenerate({ task, context }) {
   if (task === 'pickImage') return { index: 0 };
   if (task === 'locate') return { found: true, box: [0.3, 0.35, 0.6, 0.55] };
   if (task === 'research') return { facts: [{ fact: `${context.topic}에 관한 예시 사실`, source: '예시 출처', url: 'https://example.org/fact' }], caveats: [], story: { fit: 7, title: '예시 사건', protagonist: { name: '예시 인물', role: '제빵사', look: '40대 남성, 흰 앞치마' }, setting: { place: '배', era: '1912년', look: '기울어진 갑판' }, timeline: [{ event: '갑판에서 술을 마신다', stakes: '생사' }], turn: '반전', outcome: '살아남는다' } };
+  if (task === 'imageCheck') return { shots: Array.from({ length: context.count }, (_, n) => ({ n, ok: n !== 0, problem: 'face_cut', note: '예시: 얼굴이 잘림', fixPrompt: '얼굴이 화면 가운데 오는 인물 사진' })) };
   if (task === 'visualQA') return { shots: context.moments.map((_, n) => ({ n, ok: n !== 0, problem: 'dark', note: '예시: 첫 화면이 어둡다', fixPrompt: '밝은 자연광의 꿀병 사진' })), overall: '예시 검수', score: 7 };
   if (task === 'script' && context.kinds?.[0] === 'doc') {
     const { topic, slots, indices, rules } = context;

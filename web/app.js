@@ -139,7 +139,7 @@ async function renderSettings(msg = '') {
       <h3 style="margin:0 0 6px">음성</h3>
       <div class="muted">모두 이 Mac에서 도는 무료 모델입니다. 샘플 비교의 "음성 비교"에서 들어 보고 고르세요. 바꾸면 다음에 만드는 영상부터 적용됩니다.</div>
       <label for="set-tts">모델</label>
-      <select id="set-tts">${[['', '기본 (MeloTTS)'], ['fish', 'Fish Audio S2 · 자연스러움·감정 (상업 이용은 별도 라이선스)'], ['supertonic', 'Supertonic 3 · 빠름'], ['qwen', 'Qwen3-TTS · 기본 화자'], ['qwen-design', 'Qwen3-TTS · 설명으로 만든 목소리'], ['say', 'macOS 음성']].map(([v, n]) => `<option value="${v}" ${(st.tts?.provider || '') === v ? 'selected' : ''}>${n}</option>`).join('')}</select>
+      <select id="set-tts">${[['', '기본 (MeloTTS)'], ['voxcpm', 'VoxCPM2 · 자연스러움·말투 지시 · 상업 이용 가능'], ['fish', 'Fish Audio S2 · 자연스러움·감정 (상업 이용은 별도 라이선스)'], ['supertonic', 'Supertonic 3 · 빠름'], ['qwen', 'Qwen3-TTS · 기본 화자'], ['qwen-design', 'Qwen3-TTS · 설명으로 만든 목소리'], ['say', 'macOS 음성']].map(([v, n]) => `<option value="${v}" ${(st.tts?.provider || '') === v ? 'selected' : ''}>${n}</option>`).join('')}</select>
       ${TTS_VOICES[st.tts?.provider] ? `<label for="set-tts-voice">목소리</label><select id="set-tts-voice">${TTS_VOICES[st.tts.provider].map(v => `<option ${st.tts.voice === v ? 'selected' : ''}>${v}</option>`).join('')}</select>` : ''}
       ${['qwen', 'qwen-design'].includes(st.tts?.provider) ? `<label for="set-tts-instruct">${st.tts.provider === 'qwen' ? '말투 지시' : '목소리 설명'}</label><textarea id="set-tts-instruct" rows="2" placeholder="${esc(st.tts.provider === 'qwen' ? '차분하고 낮은 톤의 다큐멘터리 내레이션. 긴장감 있게, 또박또박.' : st.defaultInstruct)}">${esc(st.tts.instruct || '')}</textarea>` : ''}
     </div>

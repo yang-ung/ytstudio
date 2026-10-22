@@ -187,7 +187,25 @@ const fishTTS = {
   async voices() { return ['default']; },
 };
 
-const PROVIDERS = { say: sayTTS, melo: meloTTS, supertonic: supertonicTTS, qwen: qwenTTS, 'qwen-design': qwenDesignTTS, fish: fishTTS };
+// VoxCPM2(Apache 2.0 — 수익 창출 채널에도 사용 가능). 기준 녹음(voices/vox-<이름>.wav + .txt)으로 목소리를 고정하고,
+// 장면 역할에 맞는 말투 지시를 괄호로 앞에 붙인다(읽히지 않는다). 말 속도는 모델이 만든 그대로.
+export const voxPython = () => process.env.YTS_VOX_PYTHON || join(homedir(), '.local/share/ytstudio/voxcpm-venv/bin/python');
+const VOX_STYLES = { hook: '생생하고 힘 있게, 이야기를 시작하듯', question: '궁금하다는 듯이', reveal: '이야기를 들려주듯 또렷하게', twist: '목소리를 낮추고 긴장감 있게', payoff: '차분하고 여운 있게' };
+export const voxVoiceFile = name => join(dataDir(), 'voices', `vox-${name || 'default'}.wav`);
+const voxTTS = {
+  id: 'voxcpm',
+  name: 'VoxCPM2',
+  available: () => existsSync(voxPython()),
+  async synth(text, outWav, opts = {}) {
+    const ref = voxVoiceFile(ttsFor(opts).voice);
+    const refText = existsSync(ref) ? readFileSync(ref.replace(/\.wav$/, '.txt'), 'utf8').trim() : '';
+    await localSynth(pyWorker('voxcpm', voxPython(), [ttsScript(), 'voxcpm'], 'VoxCPM2'),
+      { text, plain: text, style: VOX_STYLES[opts.role] || '', ...(existsSync(ref) ? { ref_audio: ref, ref_text: refText } : {}) }, outWav, 'VoxCPM2', { checkLength: true });
+  },
+  async voices() { return ['default']; },
+};
+
+const PROVIDERS = { say: sayTTS, melo: meloTTS, supertonic: supertonicTTS, qwen: qwenTTS, 'qwen-design': qwenDesignTTS, fish: fishTTS, voxcpm: voxTTS };
 export const TTS_IDS = Object.keys(PROVIDERS);
 
 /** 기본값: 환경 변수 → 설정 화면에서 고른 음성 → MeloTTS → macOS 음성. */
