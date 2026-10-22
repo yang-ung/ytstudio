@@ -256,3 +256,21 @@ test('아주 짧은 문장은 앞(첫 문장이면 뒤) 문장에 붙여 읽는�
   assert.deepEqual(j(mergeTiny(['하나!', '노란 차가 출발해요.'])), ['하나! 노란 차가 출발해요.']);
   assert.deepEqual(j(mergeTiny(['바이칼호는 깊어요.', '왜 그럴까요?'])), ['바이칼호는 깊어요.', '왜 그럴까요?']);
 });
+
+test('배경음악: 분위기별 곡을 영상마다 돌려 쓰고, CC BY 곡은 저작자 표시를 읽는다', async () => {
+  const { mkdtempSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const dir = mkdtempSync(join(tmpdir(), 'yts-music-'));
+  for (const f of ['happy-monkeys-spinning-monkeys.mp3', 'happy-carefree.mp3', 'tense-investigations.mp3']) writeFileSync(join(dir, f), '');
+  writeFileSync(join(dir, 'happy-carefree.json'), JSON.stringify({ credit: '"Carefree" Kevin MacLeod (incompetech.com)' }));
+  process.env.YTS_MUSIC_DIR = dir;
+  const { musicFor, musicCredit } = await import('../lib/render.mjs');
+  const t = { music: { mood: 'happy' } };
+  assert.equal(musicFor(t, 0), join(dir, 'happy-carefree.mp3'));
+  assert.equal(musicFor(t, 1), join(dir, 'happy-monkeys-spinning-monkeys.mp3'));
+  assert.equal(musicFor({ music: { mood: 'sad' } }), null);
+  assert.match(musicCredit(join(dir, 'happy-carefree.mp3')), /Kevin MacLeod/);
+  assert.equal(musicCredit(join(dir, 'tense-investigations.mp3')), '');
+  delete process.env.YTS_MUSIC_DIR;
+});
