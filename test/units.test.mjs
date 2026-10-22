@@ -241,3 +241,10 @@ test('키즈 템플릿: 조사 없이, 템플릿 캐릭터로 그림을 고정�
   assert.deepEqual(look.refs, ['/tmp/c.png']);
   assert.equal(t.voice.tts.provider, 'qwen-design');
 });
+
+test('연도 숫자는 세지 않고 바로 보여 준다', async () => {
+  const { overlayHtml } = await import('../lib/blocks.mjs');
+  const year = overlayHtml({ type: 'count', value: 1991, unit: '년', label: '' }, { t0: 0, end: 3 });
+  assert.ok(!/class="ov big count"/.test(year.html) && year.html.includes('1991년'));
+  assert.match(overlayHtml({ type: 'count', value: 520, unit: 'km', label: '' }, { t0: 0, end: 3 }).html, /class="ov big count"/);
+});
