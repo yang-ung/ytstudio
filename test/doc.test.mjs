@@ -209,3 +209,15 @@ test('고쳐 쓴 장면에도 샷 상한이 걸린다', async () => {
   const every = t.retention.short.shotEverySec;
   for (const s of scenes) assert.ok(s.shots.length <= Math.max(1, Math.floor(s.targetSec / every)), `${s.id}: ${s.shots.length}샷`);
 });
+
+test('글자 연출을 끈 템플릿은 큰 숫자·꼬리표 없이 자막만 그린다', async () => {
+  const { sceneHtml } = await import('../lib/compose.mjs');
+  const scene = { id: 's1', narration: '3천 년 된 꿀', voice: { durationSec: 3, cues: [{ text: '3천 년 된 꿀', start: 0, end: 3 }] },
+    shots: [{ id: 'a', block: 'photo', camera: 'push-in', photo: { path: '/tmp/x.jpg' }, tag: '고대 이집트', overlay: { type: 'count', value: 3000, unit: '년', label: '' }, at: '3천 년', frames: 90, startSec: 0, durationSec: 3 }] };
+  const base = { W: 1080, H: 1920, offset: 0, total: 3, grain: '', pinned: null, pace: 'calm' };
+  const on = sceneHtml(structuredClone(scene), 0, { ...base, t: { palette: {} } }).page;
+  const off = sceneHtml(structuredClone(scene), 0, { ...base, t: { palette: {}, textOverlays: false } }).page;
+  assert.match(on, /--target:3000/);
+  assert.ok(!/--target:3000/.test(off) && !/class="tag"/.test(off));
+  assert.match(off, /class="cap"/);
+});

@@ -136,5 +136,6 @@
       "maxSentenceChars": 70
     }
   },
-  "pace": "calm"
+  "pace": "calm",
+  "textOverlays": false
 }
