@@ -1,6 +1,6 @@
 import { tmpdir, homedir } from 'node:os';
 import { join } from 'node:path';
-import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { run, ffmpeg, durationOf } from '../lib/proc.mjs';
@@ -192,12 +192,28 @@ const fishTTS = {
 export const voxPython = () => process.env.YTS_VOX_PYTHON || join(homedir(), '.local/share/ytstudio/voxcpm-venv/bin/python');
 const VOX_STYLES = { hook: '생생하고 힘 있게, 이야기를 시작하듯', question: '궁금하다는 듯이', reveal: '이야기를 들려주듯 또렷하게', twist: '목소리를 낮추고 긴장감 있게', payoff: '차분하고 여운 있게' };
 export const voxVoiceFile = name => join(dataDir(), 'voices', `vox-${name || 'default'}.wav`);
+const VOX_SAMPLE = '안녕? 오늘 정말 이상한 일이 있었어. 내 말 좀 들어 볼래? 진짜 깜짝 놀랄 거야!';
+const voxDesigning = new Map();
+async function voxCharacterRef({ key, design }) {
+  const file = voxVoiceFile(String(key).replace(/[^\w가-힣-]/g, '_'));
+  if (existsSync(file) || !design) return file;
+  if (!voxDesigning.has(file)) voxDesigning.set(file, (async () => {
+    mkdirSync(dirname(file), { recursive: true });
+    const res = await pyWorker('voxcpm', voxPython(), [ttsScript(), 'voxcpm'], 'VoxCPM2').request({ text: VOX_SAMPLE, style: design, out: file });
+    if (!res.ok) throw new Error(`캐릭터 목소리 설계 실패: ${res.error}`);
+    writeFileSync(file.replace(/\.wav$/, '.txt'), VOX_SAMPLE);
+    return file;
+  })().finally(() => voxDesigning.delete(file)));
+  return voxDesigning.get(file);
+}
+
 const voxTTS = {
   id: 'voxcpm',
   name: 'VoxCPM2',
   available: () => existsSync(voxPython()),
   async synth(text, outWav, opts = {}) {
-    const ref = voxVoiceFile(ttsFor(opts).voice);
+    // 캐릭터 대사: 캐릭터 목소리 설명으로 기준 녹음을 한 번 설계해 두고, 이후로는 그 목소리를 복제해 읽는다
+    const ref = opts.speaker ? await voxCharacterRef(opts.speaker) : voxVoiceFile(ttsFor(opts).voice);
     const refText = existsSync(ref) ? readFileSync(ref.replace(/\.wav$/, '.txt'), 'utf8').trim() : '';
     await localSynth(pyWorker('voxcpm', voxPython(), [ttsScript(), 'voxcpm'], 'VoxCPM2'),
       { text, plain: text, style: VOX_STYLES[opts.role] || '', ...(existsSync(ref) ? { ref_audio: ref, ref_text: refText } : {}) }, outWav, 'VoxCPM2', { checkLength: true });

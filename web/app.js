@@ -609,7 +609,7 @@ function resultHtml(p) {
   if (!r && !k) return '';
   return `
   <div class="result">
-    <div>${r?.url ? `<video controls src="${esc(r.url)}"></video><div class="row" style="margin-top:6px"><a href="${esc(r.url)}" download="ytstudio-${p.id}.mp4"><button class="small">MP4 내려받기</button></a><button class="small" data-to-sample>샘플 비교에 올리기</button><span class="muted">${r.width}×${r.height} · ${fmtSec(r.durationSec)}${r.music ? ' · BGM' : ''}</span></div>` : '<div class="muted">렌더 전입니다.</div>'}</div>
+    <div>${r?.url ? `<video controls src="${esc(r.url)}"></video><div class="row" style="margin-top:6px"><a href="${esc(r.url)}" download="ytstudio-${p.id}.mp4"><button class="small">MP4 내려받기</button></a><button class="small" data-to-sample>샘플 비교에 올리기</button>${state.templates.find(x => x.id === p.templateId)?.series ? '<button class="small primary" data-next-episode>다음 화 만들기</button>' : ''}<span class="muted">${r.width}×${r.height} · ${fmtSec(r.durationSec)}${r.music ? ' · BGM' : ''}</span></div>` : '<div class="muted">렌더 전입니다.</div>'}</div>
     <div class="pkg">${k ? `
       <h3>제목 후보</h3><ul>${k.titles.map(t => `<li>${esc(t)} <button class="small" data-copy="${esc(t)}">복사</button></li>`).join('')}</ul>
       <h3>설명</h3><textarea rows="4" readonly>${esc(k.description)}</textarea>
@@ -749,6 +749,11 @@ document.addEventListener('click', async e => {
       el.disabled = true;
       state.current = await api(`/projects/${state.current.id}/youtube`, { method: 'POST', body: { title: $('#yt-title').value, privacy } });
       renderProject(); return schedulePoll();
+    }
+    if (el.hasAttribute('data-next-episode')) {
+      const n = await api(`/projects/${state.current.id}/next`, { method: 'POST', body: {} });
+      await loadProjects();
+      return openProject(n.id);
     }
     if (el.hasAttribute('data-to-sample')) {
       const r = await api(`/projects/${state.current.id}/sample`, { method: 'POST', body: { group: 'auto', title: '자동 생성 영상 (손 샘플과 비교)' } });

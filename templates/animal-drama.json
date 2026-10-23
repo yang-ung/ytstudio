@@ -1,0 +1,37 @@
+{
+  "id": "animal-drama",
+  "name": "동물 막장 연속극",
+  "genre": "드라마",
+  "description": "고양이·강아지 캐릭터가 나오는 1화·2화 식 짧은 막장 드라마. 오해·배신·반전·사이다로 웃기고, 매 화를 다음 화가 궁금하게 끊는다.",
+  "tone": "막장 연속극. 대사 위주로 짧고 빠르게, 감정은 과장되게(헉!, 뭐라고?!, 설마…). 해설(내레이션)은 드라마 예고편처럼 극적으로, 한 화에 두세 번만. 오해·배신·숨겨진 진실·사이다 반전. 귀엽고 웃기게 — 폭력·혐오·선정적인 내용 금지. 대사는 \"이름: 대사\", 해설은 \"내레이션: 해설\" 형식.",
+  "style": "doc",
+  "series": true,
+  "variants": {
+    "short": {
+      "targetSec": [35, 55],
+      "structure": [
+        { "role": "hook", "sec": 4, "rule": "이번 화에서 가장 충격적인 순간(대사 한 줄)으로 시작한다. 무슨 일인지는 아직 모르게." },
+        { "role": "question", "sec": 5, "rule": "내레이션이 '몇 시간 전…'처럼 시간을 되돌리거나, 의심을 던진다." },
+        { "role": "reveal", "count": 2, "sec": 8, "rule": "캐릭터끼리 주고받는 대사로 오해와 갈등을 키운다. 각 장면 끝에 새 의심이나 증거가 하나씩." },
+        { "role": "twist", "sec": 8, "rule": "숨겨진 진실이 드러나는 반전(진짜 범인, 숨은 사정). 사이다 대사 한 줄." },
+        { "role": "payoff", "sec": 5, "rule": "새로운 사건이 터지며 끊는다(다음 화 예고). 마지막 대사는 궁금증을 남기고, 내레이션으로 '다음 화에서 계속'." }
+      ]
+    }
+  },
+  "visual": { "default": { "kind": "ai-image", "style": "귀여운 3D 애니메이션(픽사풍), 털 질감이 살아 있는 표정 풍부한 동물 캐릭터, 아늑한 집 안 배경, 드라마틱한 조명과 클로즈업, 글자 없음" } },
+  "cast": [
+    { "name": "치즈", "key": "cheese", "role": "주인공, 주황 줄무늬 아기 고양이", "look": "주황색 줄무늬 아기 고양이, 큰 초록 눈, 빨간 방울 목걸이, 통통한 몸", "personality": "장난꾸러기에 먹보, 억울하면 목소리가 커진다", "voice": "어린 남자아이 같은 장난스럽고 높은 목소리, 빠르게, 감정 표현이 크다" },
+    { "name": "콩이", "key": "kongi", "role": "치즈의 단짝, 흰 몰티즈 강아지", "look": "작은 흰색 몰티즈 강아지, 동그란 검은 눈, 분홍 리본 머리띠", "personality": "눈치 빠르고 새침하지만 의리 있다, 추리를 좋아한다", "voice": "또랑또랑하고 새침한 젊은 여성 목소리, 또박또박" },
+    { "name": "여사님", "key": "madam", "role": "이웃집 거만한 페르시안 고양이", "look": "회색 장모 페르시안 고양이, 진주 목걸이, 반쯤 감긴 눈, 거만한 표정", "personality": "우아한 척하지만 얄밉고 꿍꿍이가 많다", "voice": "나이 든 여성, 우아하지만 얄미운 목소리, 느릿느릿" }
+  ],
+  "textOverlays": false,
+  "overlays": {},
+  "captions": { "short": "bold-center" },
+  "palette": { "bg": "#1a1420", "fg": "#ffffff", "accent": "#ffcf3f" },
+  "voice": { "rate": 1.0 },
+  "music": { "mood": "funny", "volume": 0.2 },
+  "package": { "titleCount": 5, "thumbnailText": "충격 대사 8자 이내" },
+  "pinnedTitle": { "short": true, "long": false },
+  "retention": { "hookTypes": ["충격적인 대사 한 줄", "범인은?", "배신의 순간"], "short": { "shotEverySec": 3.5, "maxSentenceChars": 40 } },
+  "pace": "calm"
+}

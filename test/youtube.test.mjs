@@ -155,3 +155,16 @@ test('레퍼런스 API: 차트를 읽고, 분석 결과로 구조를 따르는 �
     assert.deepEqual(done.data.scenes.map(s => s.role), ['hook', 'payoff']);
   } finally { chart.close(); }
 });
+
+test('연속극: 다음 화는 지난 화 내용(대사 표시 뺀 요약)과 화 번호를 이어받는다', async () => {
+  const p = createProject({ templateId: 'animal-drama', format: 'short', topic: '사라진 간식' });
+  p.data.title = '사라진 간식'; p.data.scenes = [{ id: 's1', role: 'hook', narration: '치즈: 내 간식 어디 갔어?', shots: [] }];
+  saveProject(p);
+  const n = await call(`/api/projects/${p.id}/next`, { method: 'POST', body: { autoRun: false } });
+  assert.equal(n.status, 201);
+  assert.equal(n.body.data.episode, 2);
+  assert.equal(n.body.data.prevEpisode.summary, '내 간식 어디 갔어?');
+  assert.match(n.body.topic, /2화/);
+  const notSeries = createProject({ templateId: 'world-doc', format: 'short', topic: 'x' });
+  assert.equal((await call(`/api/projects/${notSeries.id}/next`, { method: 'POST', body: {} })).status, 400);
+});

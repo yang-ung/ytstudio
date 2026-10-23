@@ -12,6 +12,7 @@ import { getTTS } from './providers/tts.mjs';
 import { YT_CATEGORIES, googleTrends, suggestTopics, youtubePopular } from './lib/trends.mjs';
 import { DEFAULT_TOPICS, getEval, listEvals, startEval } from './lib/evals.mjs';
 import { publicSettings, updateSettings } from './lib/settings.mjs';
+import { stripSpeakers } from './lib/dialogue.mjs';
 import { CHART_CATEGORIES, CHART_PERIODS, getReference, listReferences, referenceStructure, shortsChart, startAnalysis } from './lib/references.mjs';
 import { PRIVACY, authUrl, disconnect, finishAuth, uploadVideo, youtubeStatus } from './lib/youtube.mjs';
 import { COOKIE, allowLoginAttempt, authEnabled, checkInvite, checkPassword, clearLoginAttempts, cookieValue, issueSession, validSession } from './lib/auth.mjs';
@@ -282,6 +283,20 @@ async function api(req, res, url) {
     const k = p.data.package || {};
     startUpload(p, { title: String(b.title || k.titles?.[0] || p.data.title || p.topic), description: String(b.description ?? k.description ?? ''), tags: Array.isArray(b.tags) ? b.tags.map(String) : (k.tags || []), privacy: b.privacy });
     return send(res, 202, view(getProject(p.id)));
+  }
+  if (sub === 'next' && m === 'POST') { // 연속극: 이 화의 내용을 넘겨 다음 화를 만든다
+    const t = loadTemplates().get(p.templateId);
+    if (!t?.series) throw new HttpError(400, '연속극 템플릿에서만 다음 화를 만들 수 있습니다.');
+    if (!p.data.scenes?.length) throw new HttpError(400, '이 화의 대본이 아직 없습니다.');
+    const episode = p.data.episode || 1;
+    const summary = p.data.scenes.map(s => stripSpeakers(s.narration, t.cast)).join(' ').slice(0, 1500);
+    const b = await readJson(req);
+    let next = createProject({ templateId: t.id, format: p.format, topic: String(b.topic || `${p.data.title || p.topic} ${episode + 1}화`).slice(0, 200), notes: String(b.notes || '').slice(0, 2000) });
+    next.data.episode = episode + 1;
+    next.data.prevEpisode = { id: p.id, episode, title: p.data.title || p.topic, summary };
+    next = saveProject(next);
+    if (b.autoRun !== false) startJob(next.id, STEPS);
+    return send(res, 201, view(getProject(next.id)));
   }
   if (sub === 'angle' && m === 'POST') {
     notRunning(p);

@@ -299,3 +299,19 @@ test('OpenAI 일시 오류(과부하 등)는 다시 시도할 오류로 본다',
   assert.ok(isTransient(new Error('fetch failed')));
   assert.ok(!isTransient(new Error('OpenAI 호출 실패(400): invalid request')));
 });
+
+test('연속극 대사: 말하는 사람을 나누고, 캐릭터별 묘사·기준 그림을 샷에 붙인다', async () => {
+  const { speakerLines, stripSpeakers } = await import('../lib/dialogue.mjs');
+  const { groupBySpeaker } = await import('../lib/voice.mjs');
+  const { lookFor } = await import('../lib/photos.mjs');
+  const { loadTemplates } = await import('../lib/templates.mjs');
+  const t = loadTemplates().get('animal-drama');
+  const lines = speakerLines('내레이션: 몇 시간 전. 치즈: 내 간식 어디 갔어? 진짜! 콩이: 나 아니야. 수상한데.', t.cast);
+  assert.deepEqual(lines.map(l => l.speaker), [null, '치즈', '치즈', '콩이', '콩이']);
+  assert.equal(stripSpeakers('치즈: 헉!', t.cast), '헉!');
+  assert.deepEqual(groupBySpeaker(lines).map(g => [g.speaker, g.lines.join(' ')]), [[null, '몇 시간 전.'], ['치즈', '내 간식 어디 갔어? 진짜!'], ['콩이', '나 아니야. 수상한데.']]);
+  const look = lookFor({ data: { castRefs: { 치즈: '/c.png', 콩이: '/k.png' } } }, { image: { cast: ['콩이'] } }, t);
+  assert.match(look.text, /몰티즈/);
+  assert.ok(!/줄무늬/.test(look.text));
+  assert.deepEqual(look.refs, ['/k.png']);
+});
