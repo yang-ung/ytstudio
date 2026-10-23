@@ -126,7 +126,8 @@ async function renderSettings(msg = '') {
       <h3 style="margin:0 0 6px">영상 생성 (이미지 → 영상)</h3>
       <div class="muted">켜면 쇼츠마다 움직임이 중요한 샷 몇 개만 AI 사진을 영상으로 바꿉니다. 실패한 샷은 사진 그대로 둡니다.</div>
       <label for="set-provider">공급자</label>
-      <select id="set-provider"><option value="none" ${st.video.provider === 'none' ? 'selected' : ''}>끔 (사진만)</option><option value="fal" ${st.video.provider === 'fal' ? 'selected' : ''}>fal.ai</option><option value="gemini" ${st.video.provider === 'gemini' ? 'selected' : ''}>Google Gemini API (Veo)</option><option value="local" ${st.video.provider === 'local' ? 'selected' : ''}>이 Mac (무료, 느림)</option></select>
+      <select id="set-provider"><option value="none" ${st.video.provider === 'none' ? 'selected' : ''}>끔 (사진만)</option><option value="fal" ${st.video.provider === 'fal' ? 'selected' : ''}>fal.ai</option><option value="gemini" ${st.video.provider === 'gemini' ? 'selected' : ''}>Google Gemini API (Veo)</option><option value="local" ${st.video.provider === 'local' ? 'selected' : ''}>이 Mac (무료, 느림)</option><option value="comfyui" ${st.video.provider === 'comfyui' ? 'selected' : ''}>윈도우 PC · ComfyUI (무료, GPU)</option></select>
+      ${st.video.provider === 'comfyui' ? `<label for="set-comfy">ComfyUI 주소</label><div class="row"><input id="set-comfy" placeholder="http://192.168.0.10:8188" value="${esc(st.video.comfyUrl || '')}" style="flex:1"><button class="small" id="comfy-check">연결 확인</button></div><div class="muted" id="comfy-status">PC가 꺼져 있으면 이 Mac의 LTX로 대신 만듭니다.</div>` : ''}
       ${st.video.provider !== 'none' ? `
       <label for="set-model">모델</label>
       <select id="set-model">${models.map(m => `<option value="${esc(m.id)}" ${m.id === st.video.model ? 'selected' : ''}>${esc(m.name)} · ${esc(m.price)}</option>`).join('')}<option value="__custom" ${known ? '' : 'selected'}>직접 입력</option></select>
@@ -165,6 +166,7 @@ async function renderSettings(msg = '') {
 
 async function saveSettings() {
   const body = { video: { maxShots: Number($('#set-max').value) }, tts: {} };
+  if ($('#set-comfy')) body.video.comfyUrl = $('#set-comfy').value.trim();
   if ($('#set-tts-voice')) body.tts.voice = $('#set-tts-voice').value;
   if ($('#set-tts-instruct')) body.tts.instruct = $('#set-tts-instruct').value;
   if ($('#set-fal').value.trim()) body.falKey = $('#set-fal').value.trim();
@@ -740,6 +742,7 @@ document.addEventListener('click', async e => {
       renderProject(); return schedulePoll();
     }
     if (el.dataset.steps) return run({ steps: el.dataset.steps.split(',') });
+    if (el.id === 'comfy-check') { const r = await api('/video/comfy-check', { method: 'POST', body: { url: $('#set-comfy').value.trim() } }); $('#comfy-status').textContent = r.ok ? `연결됨 · ComfyUI ${r.comfy} · ${r.gpu}` : `연결 안 됨: ${r.error}`; return; }
     if (el.id === 'yt-connect') { const { url } = await api('/youtube/connect', { method: 'POST' }); location.href = url; return; }
     if (el.id === 'yt-disconnect') { if (!confirm('유튜브 채널 연결을 해제할까요?')) return; await api('/youtube/disconnect', { method: 'POST' }); return renderSettings('연결을 해제했습니다.'); }
     if (el.hasAttribute('data-clear-yt')) { if (!confirm('OAuth 클라이언트 정보를 지울까요?')) return; await api('/settings', { method: 'PUT', body: { youtubeClientId: '', youtubeClientSecret: '' } }); return renderSettings('지웠습니다.'); }

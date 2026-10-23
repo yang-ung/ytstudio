@@ -13,6 +13,7 @@ import { YT_CATEGORIES, googleTrends, suggestTopics, youtubePopular } from './li
 import { DEFAULT_TOPICS, getEval, listEvals, startEval } from './lib/evals.mjs';
 import { publicSettings, updateSettings } from './lib/settings.mjs';
 import { stripSpeakers } from './lib/dialogue.mjs';
+import { comfyCheck } from './lib/comfy.mjs';
 import { CHART_CATEGORIES, CHART_PERIODS, getReference, listReferences, referenceStructure, shortsChart, startAnalysis } from './lib/references.mjs';
 import { PRIVACY, authUrl, disconnect, finishAuth, uploadVideo, youtubeStatus } from './lib/youtube.mjs';
 import { COOKIE, allowLoginAttempt, authEnabled, checkInvite, checkPassword, clearLoginAttempts, cookieValue, issueSession, validSession } from './lib/auth.mjs';
@@ -109,6 +110,10 @@ async function api(req, res, url) {
     let voices = [];
     try { voices = await getTTS().voices(); } catch {}
     return send(res, 200, { llm: llm.name, model: llm.model, codexLogin: hasCodexLogin(), image: imageProvider() ? 'openai(ChatGPT 로그인)' : '없음(카드로 대체)', tts: getTTS().name, voices, steps: STEPS, stepLabels: STEP_LABELS });
+  }
+  if (parts[0] === 'video' && parts[1] === 'comfy-check' && m === 'POST') { // 윈도우 PC ComfyUI 연결 확인
+    const { url: u } = await readJson(req);
+    try { return send(res, 200, await comfyCheck(String(u || publicSettings().video.comfyUrl || ''))); } catch (e) { return send(res, 200, { ok: false, error: e.message }); }
   }
   if (parts[0] === 'settings') {
     if (m === 'GET') return send(res, 200, publicSettings());

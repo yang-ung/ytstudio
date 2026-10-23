@@ -168,3 +168,33 @@ test('연속극: 다음 화는 지난 화 내용(대사 표시 뺀 요약)과 �
   const notSeries = createProject({ templateId: 'world-doc', format: 'short', topic: 'x' });
   assert.equal((await call(`/api/projects/${notSeries.id}/next`, { method: 'POST', body: {} })).status, 400);
 });
+
+test('ComfyUI(윈도우 PC): 그림을 올리고 워크플로를 채워 넣고, 끝나면 영상을 받아 온다', async () => {
+  const { comfyGenerate, comfyCheck, fillWorkflow } = await import('../lib/comfy.mjs');
+  const seen = {};
+  let polls = 0;
+  const comfy = createServer(async (req, res) => {
+    const u = new URL(req.url, 'http://x');
+    const json = j => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(j)); };
+    if (u.pathname === '/system_stats') return json({ system: { comfyui_version: '0.9' }, devices: [{ name: 'NVIDIA GeForce RTX 4080', vram_total: 16 * 2 ** 30 }] });
+    if (u.pathname === '/upload/image') { await body(req); return json({ name: 'up.png', subfolder: '', type: 'input' }); }
+    if (u.pathname === '/prompt') { seen.workflow = JSON.parse((await body(req)).toString()).prompt; return json({ prompt_id: 'p1' }); }
+    if (u.pathname === '/history/p1') return json(++polls < 2 ? {} : { p1: { status: { completed: true }, outputs: { 12: { images: [{ filename: 'clip.mp4', subfolder: 'ytstudio', type: 'output' }] } } } });
+    if (u.pathname === '/view') { seen.view = u.search; res.writeHead(200); return res.end(Buffer.alloc(1234, 7)); }
+    res.writeHead(404); res.end();
+  });
+  await new Promise(r => comfy.listen(0, '127.0.0.1', r));
+  const url = `http://127.0.0.1:${comfy.address().port}`;
+  try {
+    assert.match((await comfyCheck(url)).gpu, /RTX 4080 \(VRAM 16GB\)/);
+    const img = join(dir, 'frame.png'); writeFileSync(img, Buffer.from([0x89, 0x50]));
+    const out = join(dir, 'clip.mp4');
+    await comfyGenerate({ url, imagePath: img, prompt: '고양이가 "항의"한다', format: 'short', out });
+    assert.equal(statSync(out).size, 1234);
+    assert.equal(seen.workflow['7'].inputs.image, 'up.png');
+    assert.equal(seen.workflow['8'].inputs.width, 704);
+    assert.equal(seen.workflow['5'].inputs.text, '고양이가 "항의"한다');
+    assert.match(seen.view, /filename=clip\.mp4/);
+    assert.equal(fillWorkflow('{"a":"{{N}}"}', { N: 3 }).a, 3);
+  } finally { comfy.close(); }
+});
