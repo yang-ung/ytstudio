@@ -315,3 +315,16 @@ test('연속극 대사: 말하는 사람을 나누고, 캐릭터별 묘사·기�
   assert.ok(!/줄무늬/.test(look.text));
   assert.deepEqual(look.refs, ['/k.png']);
 });
+
+test('혜택 템플릿: 주제 찾기는 웹 검색 결과(마감·공식 주소)를 돌려주고, 공식 기관 주소만 화면을 찍는다', async () => {
+  process.env.YTS_LLM = 'mock';
+  const { suggestTopics } = await import('../lib/trends.mjs');
+  const { allowedScreenUrl } = await import('../lib/screens.mjs');
+  const [x] = await suggestTopics({ templateId: 'benefits', format: 'short' });
+  assert.equal(x.templateId, 'benefits');
+  assert.match(x.notes, /마감: 11월 30일/);
+  assert.match(x.notes, /공식 안내: https:\/\/www\.bokjiro\.go\.kr/);
+  assert.ok(allowedScreenUrl('https://www.korea.kr/briefing/x'));
+  assert.ok(!allowedScreenUrl('http://www.bokjiro.go.kr/'));
+  assert.ok(!allowedScreenUrl('https://blog.naver.com/x'));
+});

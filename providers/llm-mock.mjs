@@ -99,6 +99,7 @@ export function mockGenerate({ task, context }) {
       }),
     };
   }
+  if (task === 'topicSearch') return { topics: [{ topic: '청년 월세 지원 20만 원', hook: '월 20만 원, 1년간 받을 수 있어요', whyNow: '다음 달 마감', deadline: '11월 30일', officialUrl: 'https://www.bokjiro.go.kr/x', notes: '19~34세 무주택 청년' }] };
   if (task === 'topics') {
     const { trends, videos, templates } = context;
     const base = [...trends.map(t => t.title), ...videos.map(v => v.title)].slice(0, 6);
