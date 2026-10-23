@@ -8,27 +8,88 @@
   "researchFocus": "이 영상은 생활 정보다. 반드시 공식 출처(정부24·복지로·정책브리핑(korea.kr)·고용24·국세청·해당 부처·지자체·공공기관 누리집)에서 확인한 값만 쓴다. 지원 대상(나이·소득·지역 등), 지원 금액, 신청 기간과 마감일, 신청 방법과 신청처 주소, 필요 서류, 기준일을 꼭 사실로 넣는다. 블로그·카페·언론 요약만 있는 정보는 쓰지 않는다. 이미 끝난 사업이면 caveats에 적는다.",
   "variants": {
     "short": {
-      "targetSec": [28, 45],
+      "targetSec": [
+        28,
+        45
+      ],
       "structure": [
-        { "role": "hook", "sec": 4, "rule": "받을 수 있는 금액이나 놓치면 손해인 점을 한 문장으로. 마감이 가까우면 마감일을 함께." },
-        { "role": "who", "sec": 7, "rule": "누가 받을 수 있나: 핵심 조건 2~3개(나이·소득·지역 등). 목록 연출." },
-        { "role": "what", "sec": 6, "rule": "얼마를, 어떻게 받나(현금·바우처·감면 등). 금액은 큰 숫자로." },
-        { "role": "how", "sec": 9, "rule": "어디서 어떻게 신청하나: 신청처(누리집·앱·주민센터)와 순서 2~3단계. 공식 페이지 실제 화면을 보여 준다(image.url)." },
-        { "role": "deadline", "sec": 5, "rule": "언제까지, 그리고 주의할 점 하나(예: 선착순, 중복 불가)." },
-        { "role": "cta", "sec": 3, "rule": "필요한 사람에게 공유·저장을 권하고, 정확한 조건은 공식 안내에서 확인하라고 끝낸다." }
+        {
+          "role": "hook",
+          "sec": 4,
+          "rule": "받을 수 있는 금액이나 놓치면 손해인 점을 한 문장으로. 마감이 가까우면 마감일을 함께."
+        },
+        {
+          "role": "who",
+          "sec": 7,
+          "rule": "누가 받을 수 있나: 핵심 조건 2~3개(나이·소득·지역 등). 목록 연출."
+        },
+        {
+          "role": "what",
+          "sec": 6,
+          "rule": "얼마를, 어떻게 받나(현금·바우처·감면 등). 금액은 큰 숫자로."
+        },
+        {
+          "role": "how",
+          "sec": 9,
+          "rule": "어디서 어떻게 신청하나: 신청처(누리집·앱·주민센터)와 순서 2~3단계. 공식 페이지 실제 화면을 보여 준다(image.url)."
+        },
+        {
+          "role": "deadline",
+          "sec": 5,
+          "rule": "언제까지, 그리고 주의할 점 하나(예: 선착순, 중복 불가)."
+        },
+        {
+          "role": "cta",
+          "sec": 3,
+          "rule": "필요한 사람에게 공유·저장을 권하고, 정확한 조건은 공식 안내에서 확인하라고 끝낸다."
+        }
       ]
     }
   },
-  "visual": { "default": { "kind": "ai-image", "style": "밝고 깔끔한 실사 사진(일상·가계·관공서·스마트폰 신청 장면), 사람 얼굴은 작게, 글자 없음" } },
+  "visual": {
+    "default": {
+      "kind": "ai-image",
+      "style": "밝고 깔끔한 실사 사진(일상·가계·관공서·스마트폰 신청 장면), 사람 얼굴은 작게, 글자 없음"
+    }
+  },
   "textOverlays": true,
   "overlays": {},
-  "captions": { "short": "bold-center" },
-  "palette": { "bg": "#0f1a14", "fg": "#ffffff", "accent": "#3ddc84" },
-  "voice": { "rate": 1.05 },
-  "music": { "mood": "happy", "volume": 0.14 },
-  "package": { "titleCount": 5, "thumbnailText": "금액·마감 8자 이내" },
-  "pinnedTitle": { "short": true, "long": false },
-  "retention": { "hookTypes": ["받을 수 있는 금액", "놓치면 손해", "마감 임박"], "short": { "shotEverySec": 3.5, "maxSentenceChars": 45, "loopEnding": false } },
+  "captions": {
+    "short": "bold-center"
+  },
+  "palette": {
+    "bg": "#0f1a14",
+    "fg": "#ffffff",
+    "accent": "#3ddc84"
+  },
+  "voice": {
+    "rate": 1.05
+  },
+  "music": {
+    "mood": "happy",
+    "volume": 0.14
+  },
+  "package": {
+    "titleCount": 5,
+    "thumbnailText": "금액·마감 8자 이내"
+  },
+  "pinnedTitle": {
+    "short": true,
+    "long": false
+  },
+  "retention": {
+    "hookTypes": [
+      "받을 수 있는 금액",
+      "놓치면 손해",
+      "마감 임박"
+    ],
+    "short": {
+      "shotEverySec": 3.5,
+      "maxSentenceChars": 45,
+      "loopEnding": false
+    }
+  },
   "pace": "calm",
-  "topicSearch": "지금(오늘 날짜 기준) 신청할 수 있거나 2주 안에 마감되는, 또는 새로 시작한 정부·지자체·공공기관 지원금·혜택·환급을 웹 검색으로 찾는다. 공식 누리집에서 확인되는 것만. 전 국민이나 넓은 대상(청년, 부모, 어르신, 소상공인, 근로자)이 받을 수 있는 것을 우선한다."
+  "topicSearch": "지금(오늘 날짜 기준) 신청할 수 있거나 2주 안에 마감되는, 또는 새로 시작한 정부·지자체·공공기관 지원금·혜택·환급을 웹 검색으로 찾는다. 공식 누리집에서 확인되는 것만. 전 국민이나 넓은 대상(청년, 부모, 어르신, 소상공인, 근로자)이 받을 수 있는 것을 우선한다.",
+  "motion": false
 }
