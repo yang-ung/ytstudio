@@ -328,3 +328,14 @@ test('혜택 템플릿: 주제 찾기는 웹 검색 결과(마감·공식 주소
   assert.ok(!allowedScreenUrl('http://www.bokjiro.go.kr/'));
   assert.ok(!allowedScreenUrl('https://blog.naver.com/x'));
 });
+
+test('정보 카드 글자: 긴 항목은 자르지 않고 빼고, 금액은 읽기 쉬운 형태로 바로 띄운다', async () => {
+  const { normalizeDocShot, overlayHtml, moneyText } = await import('../lib/blocks.mjs');
+  const sh = normalizeDocShot({ block: 'photo', overlay: { type: 'list', title: '신청 안내', items: ['방문: 행정복지센터', '신청 마감: 2026년 12월 31일까지 꼭 신청', '온라인: www.bokjiro.go.kr', '복지로 앱'] } }, 's1', 0);
+  assert.deepEqual(sh.overlay.items, ['방문: 행정복지센터', '복지로 앱']);
+  assert.equal(moneyText(295200, '원'), '29만 5,200원');
+  assert.equal(moneyText(330, '만 원'), '330만 원');
+  const html = overlayHtml({ type: 'count', value: 295200, unit: '원', label: '1인 세대' }, { t0: 0, end: 3 }).html;
+  assert.match(html, /29만 5,200원</);
+  assert.ok(!/class="ov big count"/.test(html));
+});
