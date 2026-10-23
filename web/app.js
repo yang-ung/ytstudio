@@ -420,7 +420,11 @@ async function suggest() {
   const none = !pickedG.length && !pickedY.length;
   d.suggesting = true; drawDiscover();
   try {
-    d.suggestions = await api('/topics', { method: 'POST', body: { format: d.format, templateId: d.templateId, focus: d.focus, trends: none ? g.slice(0, 12) : pickedG, videos: none ? y.slice(0, 10) : pickedY } });
+    const body = { format: d.format, templateId: d.templateId, focus: d.focus, trends: none ? g.slice(0, 12) : pickedG, videos: none ? y.slice(0, 10) : pickedY };
+    let r = await api('/topics', { method: 'POST', body });
+    // 웹 검색 주제 찾기(혜택 등)는 오래 걸려 서버가 뒤에서 찾는다: 끝날 때까지 다시 묻는다
+    for (let i = 0; r?.pending && i < 60; i++) { await new Promise(res => setTimeout(res, 5000)); r = await api('/topics', { method: 'POST', body }); }
+    d.suggestions = Array.isArray(r) ? r : [];
   } catch (e) { toast(e.message); }
   d.suggesting = false; drawDiscover();
 }

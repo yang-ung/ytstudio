@@ -61,6 +61,7 @@ function view(p) {
   return { ...p, running: isRunning(p.id), data: { ...p.data, scenes, render, package: pkg, youtube } };
 }
 
+const topicJobs = new Map(); // 웹 검색 주제 찾기 결과(6시간)
 const uploads = new Map(); // 프로젝트 id → 업로드 진행률(%)
 const redirectUri = req => `${PUBLIC_ORIGIN || `http://${req.headers.host}`}/api/youtube/callback`;
 
@@ -184,7 +185,20 @@ async function api(req, res, url) {
     const format = b.format === 'long' ? 'long' : 'short';
     const trends = (Array.isArray(b.trends) ? b.trends : []).slice(0, 15).map(t => ({ title: String(t.title || '').slice(0, 80), traffic: String(t.traffic || '').slice(0, 20), news: (Array.isArray(t.news) ? t.news : []).slice(0, 3).map(n => ({ title: String(n.title || '').slice(0, 120) })) }));
     const videos = (Array.isArray(b.videos) ? b.videos : []).slice(0, 15).map(v => ({ title: String(v.title || '').slice(0, 120), channel: String(v.channel || '').slice(0, 60), views: Number(v.views) || 0 }));
-    try { return send(res, 200, await suggestTopics({ templateId: String(b.templateId || ''), format, focus: String(b.focus || '').slice(0, 200), trends, videos })); }
+    const args = { templateId: String(b.templateId || ''), format, focus: String(b.focus || '').slice(0, 200), trends, videos };
+    // 웹 검색으로 찾는 템플릿(혜택 등)은 2분 가까이 걸려 Cloudflare 제한(100초)에 걸린다: 백그라운드로 돌리고 같은 요청을 다시 보내면 결과를 준다
+    if (loadTemplates().get(args.templateId)?.topicSearch) {
+      const key = `${args.templateId}:${format}:${args.focus}`, job = topicJobs.get(key);
+      if (job?.result && Date.now() - job.at < 6 * 3600e3) return send(res, 200, job.result);
+      if (job?.error && !job.running) { topicJobs.delete(key); throw new HttpError(400, job.error); }
+      if (!job?.running) {
+        const j = { running: true, at: Date.now() };
+        topicJobs.set(key, j);
+        suggestTopics(args).then(r => Object.assign(j, { running: false, result: r, at: Date.now() }), e => Object.assign(j, { running: false, error: e.message }));
+      }
+      return send(res, 202, { pending: true });
+    }
+    try { return send(res, 200, await suggestTopics(args)); }
     catch (e) { throw new HttpError(400, e.message); }
   }
   if (parts[0] !== 'projects') throw new HttpError(404, '없는 주소입니다.');
