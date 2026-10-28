@@ -8,9 +8,19 @@ import { splitSentences, splitCaptionChunks, timeChunks } from '../lib/captions.
 import { planAngles, planBeats, writeAndReview, chunkSlots } from '../lib/script.mjs';
 import { checkScript, retentionRules } from '../lib/retention.mjs';
 import { timeShots, FPS } from '../lib/voice.mjs';
-import { chapterList, generatePackage } from '../lib/package.mjs';
+import { chapterList, generatePackage, makeThumbnail } from '../lib/package.mjs';
 import { buildAss, escapeAss } from '../lib/ass.mjs';
 import { extractJson, getLLM } from '../providers/llm.mjs';
+
+test('썸네일의 퍼센트 문자를 글자로 표시한다', async () => {
+  const {execFileSync}=await import('node:child_process');const {FFMPEG}=await import('../lib/paths.mjs');const {ffmpeg}=await import('../lib/proc.mjs');
+  const dir=mkdtempSync(join(tmpdir(),'yts-thumb-')),image=join(dir,'blue.png');
+  await ffmpeg(['-f','lavfi','-i','color=blue:s=32x32','-frames:v','1',image]);
+  const file=await makeThumbnail({data:{scenes:[{shots:[{photo:{source:'plain',path:image}}]}]}},{palette:{accent:'#ffd23f'}},dir,'두 번이면 40%?');
+  const rgb=execFileSync(FFMPEG,['-v','error','-i',file,'-f','rawvideo','-pix_fmt','rgb24','pipe:1'],{maxBuffer:4*1024*1024});
+  let yellow=0;for(let i=0;i<rgb.length;i+=3)if(rgb[i]>100&&rgb[i+1]>100)yellow++;
+  assert.ok(yellow>1000,'순수 파란 배경 위에 노란 제목이 실제로 렌더되어야 한다');
+});
 
 test('패키징에도 검증된 자료와 요청 조건을 전달한다', async () => {
   const old=process.env.YTS_LLM; process.env.YTS_LLM='mock';
