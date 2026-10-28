@@ -47,6 +47,20 @@ test('재시작으로 중단된 작업은 데이터와 단계를 보존하고 �
   assert.match(restored.error,/재시작/);
 });
 
+test('패키징만 재개해도 미해결 화면 검수는 완료로 바뀌지 않는다', async () => {
+  const { createProject,saveProject }=await import('../lib/db.mjs');
+  const { ffmpeg }=await import('../lib/proc.mjs');
+  const image=join(dir,'qa-package-fixture.png');
+  await ffmpeg(['-f','lavfi','-i','color=blue:s=32x32','-frames:v','1',image]);
+  const p=createProject({templateId:'info-explainer',format:'short',topic:'품질 상태 보존'});
+  saveProject({...p,status:'error',data:{scenes:[{id:'s1',narration:'가상 예시',shots:[{photo:{path:image,source:'plain'}}]}],qa:{status:'needs_changes',rounds:[{checked:1,issues:[{problem:'overlap'}]}]}}});
+  await call(`/api/projects/${p.id}/run`,{method:'POST',body:{from:'package'}});
+  const done=await waitIdle(p.id);
+  assert.equal(done.data.package.titles.length,5);
+  assert.equal(done.status,'error');
+  assert.equal(done.data.qa.status,'needs_changes');
+});
+
 test('상태와 템플릿 목록을 돌려준다', async () => {
   const s = await call('/api/status');
   assert.equal(s.body.llm, 'mock(오프라인 예시)');
@@ -71,6 +85,8 @@ test('숏폼 한 편을 대본부터 패키징까지 만들고, 장면 수정이
   const p = await waitIdle(created.body.id);
   process.env.YTS_QA_ROUNDS = '0';
   assert.equal(p.data.qa.rounds[0].fixed, 1, '예시 검수가 지적한 첫 샷을 다시 만들었다');
+  assert.equal(p.data.qa.status,'passed');
+  assert.equal(p.data.qa.rounds.at(-1).issues.length,0,'수정된 최종 렌더를 다시 검수한다');
   assert.ok(p.data.scenes[0].shots[0].photo.qaFix);
   assert.equal(p.status, 'done', p.error);
   assert.equal(p.data.scenes.length, 8);

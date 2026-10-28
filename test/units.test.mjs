@@ -8,9 +8,20 @@ import { splitSentences, splitCaptionChunks, timeChunks } from '../lib/captions.
 import { planAngles, planBeats, writeAndReview, chunkSlots } from '../lib/script.mjs';
 import { checkScript, retentionRules } from '../lib/retention.mjs';
 import { timeShots, FPS } from '../lib/voice.mjs';
-import { chapterList } from '../lib/package.mjs';
+import { chapterList, generatePackage } from '../lib/package.mjs';
 import { buildAss, escapeAss } from '../lib/ass.mjs';
-import { extractJson } from '../providers/llm.mjs';
+import { extractJson, getLLM } from '../providers/llm.mjs';
+
+test('패키징에도 검증된 자료와 요청 조건을 전달한다', async () => {
+  const old=process.env.YTS_LLM; process.env.YTS_LLM='mock';
+  const llm=getLLM(), generate=llm.generateJSON; let request;
+  llm.generateJSON=async r => {request=r;return {titles:[],description:''};};
+  try {
+    await generatePackage({format:'short',topic:'할인',source:'다른 세금·배송비가 없는 가상 예제',notes:'현재 가격 기준 순차 적용을 명시',data:{scenes:[]}}, {name:'설명'});
+    assert.ok(request.prompt.includes('다른 세금·배송비가 없는 가상 예제'));
+    assert.ok(request.prompt.includes('현재 가격 기준 순차 적용을 명시'));
+  } finally {llm.generateJSON=generate;if(old===undefined)delete process.env.YTS_LLM;else process.env.YTS_LLM=old;}
+});
 
 test('모든 템플릿이 검증을 통과하고 숏·롱 구조가 펼쳐진다', () => {
   const all = loadTemplates();

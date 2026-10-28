@@ -1,5 +1,36 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+
+test('화면 배치 검수 수정은 지정된 샷의 안전한 연출만 바꾸고 음성·원고를 보존한다', async () => {
+  const { applyLayoutEdits } = await import('../lib/qa.mjs');
+  const p={id:999,format:'short',data:{scenes:[{id:'s1',narration:'가상 가격은 만 원입니다',voice:{durationSec:3},shots:[{id:'s1-1',block:'photo',overlay:null,frames:90,photo:{path:'/preserved.png'}}]}]}};
+  const issue={sceneId:'s1',shotId:'s1-1',problem:'overlap',note:'가격 표시 누락'};
+  const saved=structuredClone(p.data.scenes[0].voice);
+  assert.equal(await applyLayoutEdits(p,{},[issue],[{sceneId:'s1',shotId:'other',overlay:{type:'title',text:'잘못된 대상'}}]),0);
+  assert.equal(await applyLayoutEdits(p,{},[issue],[{sceneId:'s1',shotId:'s1-1',overlay:{type:'javascript',text:'unsafe'}}]),0);
+  assert.equal(await applyLayoutEdits(p,{},[issue],[{sceneId:'s1',shotId:'s1-1',at:'만 원',overlay:{type:'count',value:10000,unit:'원',label:'시작 가격'}}]),1);
+  assert.deepEqual(p.data.scenes[0].voice,saved);
+  assert.equal(p.data.scenes[0].shots[0].photo.path,'/preserved.png');
+  assert.equal(p.data.scenes[0].shots[0].overlay.value,10000);
+  assert.equal(p.data.scenes[0].shots[0].at,'만 원');
+});
+
+test('검수 응답 누락·중복·비불리언 통과는 승인으로 취급하지 않는다', async () => {
+  const { frameIssues }=await import('../lib/qa.mjs');
+  const moments=[{sceneId:'s1',shot:{id:'s1-1'}}];
+  for (const raw of [[],[{n:0,ok:'true'}],[{n:0,ok:true},{n:0,ok:false}]]) assert.equal(frameIssues(moments,raw)[0].problem,'unreviewed');
+  assert.deepEqual(frameIssues(moments,[{n:0,ok:true}]),[]);
+});
+
+test('일부 대표 프레임을 뽑지 못하면 나머지가 통과해도 미검수 문제를 남긴다', async () => {
+  process.env.YTS_LLM='mock';
+  const { reviewFrames }=await import('../lib/qa.mjs');
+  const p={data:{render:{path:'/missing.mp4',durationSec:6},scenes:[{id:'s1',narration:'검수 예시',voice:{durationSec:6},shots:[{id:'a',frames:90,startSec:0,durationSec:3,photo:{qaFix:'fixture'}},{id:'b',frames:90,startSec:3,durationSec:3}]}]}};
+  const result=await reviewFrames(p,'/tmp',{grabFrame:async(_v,_at,path)=>{if(path.endsWith('qa-1.jpg'))throw new Error('decode failed');return 'data:image/jpeg;base64,fixture';}});
+  assert.equal(result.checked,1);
+  assert.equal(result.issues[0].problem,'unreviewed');
+  assert.equal(result.issues[0].shotId,'b');
+});
 import { createServer } from 'node:http';
 import { normalizeDocShot, overlayHtml } from '../lib/blocks.mjs';
 import { wordTime, sceneHtml } from '../lib/compose.mjs';
