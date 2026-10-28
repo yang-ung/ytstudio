@@ -13,6 +13,7 @@ test('화면 배치 검수 수정은 지정된 샷의 안전한 연출만 바꾸
   assert.equal(p.data.scenes[0].shots[0].photo.path,'/preserved.png');
   assert.equal(p.data.scenes[0].shots[0].overlay.value,10000);
   assert.equal(p.data.scenes[0].shots[0].at,'만 원');
+  assert.equal(await applyLayoutEdits(p,{},[{...issue,problem:'mismatch'}],[{sceneId:'s1',shotId:'s1-1',overlay:{type:'title',text:'8,000 × 20%',sub:'두 번째 할인액 1,600원'}}]),1);
 });
 
 test('검수 응답 누락·중복·비불리언 통과는 승인으로 취급하지 않는다', async () => {
@@ -20,6 +21,17 @@ test('검수 응답 누락·중복·비불리언 통과는 승인으로 취급�
   const moments=[{sceneId:'s1',shot:{id:'s1-1'}}];
   for (const raw of [[],[{n:0,ok:'true'}],[{n:0,ok:true},{n:0,ok:false}]]) assert.equal(frameIssues(moments,raw)[0].problem,'unreviewed');
   assert.deepEqual(frameIssues(moments,[{n:0,ok:true}]),[]);
+});
+
+test('숫자 배치를 고친 단순 카드를 같은 회차의 그림 재생성으로 되돌리지 않는다', async () => {
+  const { mkdtempSync,rmSync }=await import('node:fs');const { tmpdir }=await import('node:os');const { join }=await import('node:path');
+  const old=process.env.YTS_DATA_DIR,dir=mkdtempSync(join(tmpdir(),'yts-layout-'));process.env.YTS_DATA_DIR=dir;
+  try {
+    const {fixPhotos}=await import('../lib/qa.mjs');
+    const p={id:1,format:'short',data:{scenes:[{id:'s1',shots:[{id:'a',block:'photo',photo:{source:'layout_card',path:'/preserved.png'}}]}]}};
+    assert.equal(await fixPhotos(p,{},[{sceneId:'s1',shotId:'a',problem:'mismatch',fixPrompt:'빈 카드'}]),0);
+    assert.equal(p.data.scenes[0].shots[0].photo.path,'/preserved.png');
+  }finally{if(old===undefined)delete process.env.YTS_DATA_DIR;else process.env.YTS_DATA_DIR=old;rmSync(dir,{recursive:true});}
 });
 
 test('일부 대표 프레임을 뽑지 못하면 나머지가 통과해도 미검수 문제를 남긴다', async () => {
