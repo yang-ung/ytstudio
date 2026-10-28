@@ -233,6 +233,14 @@ async function api(req, res, url) {
     if (m === 'PATCH') {
       notRunning(p);
       const b = await readJson(req);
+      if (b.layoutEdits !== undefined) {
+        const edits=b.layoutEdits;
+        if (!Array.isArray(edits) || edits.length<1 || edits.length>24 || new Set(edits.map(e=>`${e?.sceneId}/${e?.shotId}`)).size!==edits.length) throw new HttpError(400,'장면 연출 대상을 확인하세요.');
+        const {applyLayoutEdits}=await import('./lib/qa.mjs');
+        const targets=edits.map(e=>({sceneId:e?.sceneId,shotId:e?.shotId,problem:'overlap',note:'제작 담당자의 장면 연출 수정'}));
+        if (await applyLayoutEdits(p,loadTemplates().get(p.templateId),targets,edits)!==edits.length) throw new HttpError(400,'지원하는 실제 샷의 안전한 연출을 지정하세요.');
+        delete p.data.render;
+      }
       for (const k of ['topic', 'notes', 'source']) if (typeof b[k] === 'string') p[k] = b[k];
       if (b.title !== undefined) p.data.title = String(b.title).slice(0, 100);
       if (b.pinned !== undefined) { // 상단 고정 제목: 두 줄 이내, 빈 값이면 끈다

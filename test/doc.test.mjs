@@ -49,6 +49,11 @@ import { wordTime, sceneHtml } from '../lib/compose.mjs';
 import { mapSvg } from '../lib/mapsvg.mjs';
 import { creditLines } from '../lib/package.mjs';
 
+test('퍼센트 계산은 카운트 중간의 다른 비율을 보여 주지 않는다', () => {
+  const result=overlayHtml({type:'count',value:36,unit:'%',label:'총 할인율'},{t0:0.2,end:3});
+  assert.ok(result.html.includes('36%'));assert.ok(!result.html.includes('count"'));
+});
+
 test('다큐 샷 정규화: 잘못된 블록·좌표·낱말은 안전한 값으로', () => {
   const narration = '이집트 왕들의 계곡에서 3천 년 된 꿀이 나왔어요.';
   const map = normalizeDocShot({ block: 'map', map: { lat: 25.74, lon: 32.6, label: '왕들의 계곡' }, overlay: { type: 'none' }, at: '왕들의 계곡' }, narration, 's1-1');

@@ -67,7 +67,12 @@ test('장면 수정으로 렌더가 무효화된 영상은 QA 재개 시 현재 
   await ffmpeg(['-f','lavfi','-i','color=blue:s=32x32','-frames:v','1',image]);
   await ffmpeg(['-f','lavfi','-i','anullsrc=r=24000:cl=mono','-t','2',audio]);
   const p=createProject({templateId:'info-explainer',format:'short',topic:'수정 후 검수'});
-  saveProject({...p,data:{scenes:[{id:'s1',narration:'가상 예시',voice:{audioPath:audio,durationSec:2,cues:[]},shots:[{id:'a',block:'photo',frames:60,startSec:0,durationSec:2,camera:'push-in',photo:{path:image,source:'plain',qaFix:'fixture'}}]}]}});
+  saveProject({...p,data:{scenes:[{id:'s1',narration:'가상 예시 만 원',voice:{audioPath:audio,durationSec:2,cues:[]},shots:[{id:'a',block:'photo',frames:60,startSec:0,durationSec:2,camera:'push-in',photo:{path:image,source:'plain',qaFix:'fixture'}}]}],qa:{status:'needs_changes',rounds:[{issues:[{sceneId:'s1',shotId:'a',problem:'overlap',note:'가격 카드 누락'}]}]}}});
+  const edited=await call(`/api/projects/${p.id}`,{method:'PATCH',body:{layoutEdits:[{sceneId:'s1',shotId:'a',overlay:{type:'count',value:10000,unit:'원'},at:'만 원',neutralBackground:true}]}});
+  assert.equal(edited.body.data.scenes[0].shots[0].overlay?.value,10000);
+  assert.equal(edited.body.data.scenes[0].shots[0].photo.source,'layout_card');
+  assert.equal((await import('../lib/db.mjs')).getProject(p.id).data.scenes[0].voice.audioPath,audio);
+  assert.equal((await call(`/api/projects/${p.id}`,{method:'PATCH',body:{layoutEdits:[{sceneId:'s1',shotId:'other',overlay:{type:'title',text:'범위 밖'}}]}})).status,400);
   process.env.YTS_QA_ROUNDS='1';
   try {
     await call(`/api/projects/${p.id}/run`,{method:'POST',body:{from:'qa'}});const done=await waitIdle(p.id);
