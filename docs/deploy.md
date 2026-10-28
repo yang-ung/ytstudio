@@ -23,6 +23,8 @@ git push origin main
 
 화면 검수는 사진 교체 외에 기존 안전한 overlay 형식으로 금액·계산식·비교 카드의 배치를 고칠 수 있습니다. 나레이션·음성은 보존하며 업로드 원본은 교체하지 않습니다. 수정 후 다시 렌더한 마지막 화면까지 검수하고, 누락·중복된 판정이나 프레임 추출 실패는 미검수 문제로 남깁니다. 기본 두 번의 수정 후에도 문제가 남으면 `qa.status=needs_changes`로 실패하며, 패키징만 재개해도 완료로 바뀌지 않습니다. 이때 저장된 문제를 확인하고 정상 `/run` API의 `from=qa`로 다시 검수·수정합니다.
 
+제작 담당자는 인증된 프로젝트 PATCH의 `layoutEdits`로 실제 샷의 canonical overlay와 단순 배경을 수정할 수 있습니다. 각 항목은 기존 `sceneId`/`shotId`, `overlay`, 선택적 `at`/`neutralBackground`를 받으며 중복·없는 샷·지원하지 않는 연출은 거부합니다. 음성·원고·업로드 원본은 보존하고 렌더를 무효화합니다. 이후 `from=qa`는 기존 음성·사진으로 먼저 다시 렌더하므로 장면 수정 후 검수를 건너뛰지 않습니다. Muninn의 `video_edit.layout_edits`는 숫자·제목·비교 카드만 제공하며 현재 버전을 확인한 뒤 실행합니다. 계산 비율의 카운트 중간값은 잘못된 답으로 보일 수 있어 퍼센트는 최종 수치를 바로 표시합니다.
+
 ## 비밀번호 없이 들어가는 개인 링크
 ```bash
 YTS_DATA_DIR=~/.local/share/ytstudio ~/.local/node/bin/node ~/Projects/ytstudio-runtime/scripts/invite-link.mjs
