@@ -61,6 +61,20 @@ test('패키징만 재개해도 미해결 화면 검수는 완료로 바뀌지 �
   assert.equal(done.data.qa.status,'needs_changes');
 });
 
+test('장면 수정으로 렌더가 무효화된 영상은 QA 재개 시 현재 장면부터 렌더한다', async () => {
+  const {createProject,saveProject}=await import('../lib/db.mjs');const {ffmpeg}=await import('../lib/proc.mjs');
+  const image=join(dir,'qa-rerender.png'),audio=join(dir,'qa-rerender.wav');
+  await ffmpeg(['-f','lavfi','-i','color=blue:s=32x32','-frames:v','1',image]);
+  await ffmpeg(['-f','lavfi','-i','anullsrc=r=24000:cl=mono','-t','2',audio]);
+  const p=createProject({templateId:'info-explainer',format:'short',topic:'수정 후 검수'});
+  saveProject({...p,data:{scenes:[{id:'s1',narration:'가상 예시',voice:{audioPath:audio,durationSec:2,cues:[]},shots:[{id:'a',block:'photo',frames:60,startSec:0,durationSec:2,camera:'push-in',photo:{path:image,source:'plain',qaFix:'fixture'}}]}]}});
+  process.env.YTS_QA_ROUNDS='1';
+  try {
+    await call(`/api/projects/${p.id}/run`,{method:'POST',body:{from:'qa'}});const done=await waitIdle(p.id);
+    assert.ok(done.data.render?.url);assert.equal(done.data.qa?.status,'passed');assert.equal(done.status,'done',done.error);
+  }finally{process.env.YTS_QA_ROUNDS='0';}
+});
+
 test('상태와 템플릿 목록을 돌려준다', async () => {
   const s = await call('/api/status');
   assert.equal(s.body.llm, 'mock(오프라인 예시)');
