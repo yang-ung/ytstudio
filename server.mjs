@@ -4,7 +4,7 @@ import { extname, join, normalize, relative, resolve, sep } from 'node:path';
 import { ROOT, dataDir, projectDir } from './lib/paths.mjs';
 import { loadTemplates, templateSummary, FORMATS } from './lib/templates.mjs';
 import { createProject, deleteProject, getProject, listProjects, saveProject } from './lib/db.mjs';
-import { STEPS, STEP_LABELS, isRunning, nextSteps, redoScene, startJob } from './lib/pipeline.mjs';
+import { STEPS, STEP_LABELS, isRunning, nextSteps, redoScene, startJob, recoverInterruptedJobs } from './lib/pipeline.mjs';
 import { getLLM } from './providers/llm.mjs';
 import { hasCodexLogin } from './providers/codex-auth.mjs';
 import { imageProvider } from './providers/image.mjs';
@@ -408,7 +408,7 @@ async function login(req, res) {
 }
 
 export function createApp() {
-  return createServer(async (req, res) => {
+  const server = createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');
@@ -438,6 +438,8 @@ export function createApp() {
       send(res, e.status || 500, { error: e.message });
     }
   });
+  server.once('listening', recoverInterruptedJobs);
+  return server;
 }
 
 if (import.meta.main) {

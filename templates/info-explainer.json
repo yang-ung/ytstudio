@@ -1,5 +1,6 @@
 {
   "id": "info-explainer",
+  "motion": false,
   "name": "정보 설명",
   "genre": "정보",
   "description": "궁금증 하나를 정해 짧고 정확하게 풀어 주는 설명형.",

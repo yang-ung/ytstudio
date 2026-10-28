@@ -21,6 +21,10 @@ test('모든 템플릿이 검증을 통과하고 숏·롱 구조가 펼쳐진다
   assert.equal(expandStructure(all.get('list-topn'), 'short').length, 7);
 });
 
+test('정보 설명은 정확한 숫자·도식 보존을 위해 확산 영상화 대신 기존 합성을 쓴다', () => {
+  assert.equal(loadTemplates().get('info-explainer').motion,false);
+});
+
 test('퀴즈는 문제와 정답이 번갈아 나온다', () => {
   const slots = expandStructure(loadTemplates().get('quiz'), 'short');
   assert.deepEqual(slots.map(s => `${s.role}${s.index}`), ['hook1', 'question1', 'answer1', 'question2', 'answer2', 'question3', 'answer3', 'cta1']);

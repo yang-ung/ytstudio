@@ -17,6 +17,10 @@ git push origin main
 ```
 처음 실행하면 터널·DNS·LaunchAgent를 만들고 무작위 비밀번호를 한 번 출력합니다.
 
+기존 설치에서 의존성·plist·터널 설정이 그대로인 서버/템플릿 수정은 앱만 중지한 뒤 깨끗한 runtime main을 검증된 origin/main으로 fast-forward하고 기존 plist로 앱만 bootstrap할 수 있습니다. 중지 상태에서 SQLite DB·WAL/SHM·auth/settings와 수정 대상 프로젝트 폴더를 운영 폴더 밖의 소유자 전용 백업에 복사하고 SQLite integrity와 파일 해시를 확인합니다. 모델·venv·기존 타 프로젝트 미디어는 변경하지 않으며 배포 전후 대조합니다. 비밀번호·비밀키를 출력하지 않습니다.
+
+앱이 정상적으로 포트를 확보해 시작하면 이전 프로세스의 `running` 작업은 저장된 단계·대본·음성·이미지를 보존한 `error`로 표시됩니다. 해당 단계부터 정상 `/run` API로 재개할 수 있으며 자동 성공이나 자동 중복 실행으로 처리하지 않습니다. 로컬 LTX 호출은 CRF 재압축을 생략하고 원본 이미지를 전달하며 개별 호출 20분 뒤 종료합니다. 정보 설명 템플릿은 숫자·도식의 정확성을 위해 확산 영상화를 생략하고 기존 카메라 이동·자막·음성 합성으로 렌더합니다.
+
 ## 비밀번호 없이 들어가는 개인 링크
 ```bash
 YTS_DATA_DIR=~/.local/share/ytstudio ~/.local/node/bin/node ~/Projects/ytstudio-runtime/scripts/invite-link.mjs

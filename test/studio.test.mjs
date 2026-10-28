@@ -34,6 +34,19 @@ async function waitIdle(id) {
   throw new Error('작업이 끝나지 않았습니다');
 }
 
+test('재시작으로 중단된 작업은 데이터와 단계를 보존하고 다시 실행할 수 있게 표시한다', async () => {
+  const { createProject, saveProject, getProject } = await import('../lib/db.mjs');
+  const { recoverInterruptedJobs } = await import('../lib/pipeline.mjs');
+  const p=createProject({templateId:'info-explainer',format:'short',topic:'복구 검사'});
+  saveProject({...p,status:'running',step:'motion',data:{scenes:[{id:'s1',narration:'보존한 대본'}],imageCheck:{ok:true}}});
+  recoverInterruptedJobs();
+  const restored=getProject(p.id);
+  assert.equal(restored.status,'error');
+  assert.equal(restored.step,'motion');
+  assert.deepEqual(restored.data.scenes,[{id:'s1',narration:'보존한 대본'}]);
+  assert.match(restored.error,/재시작/);
+});
+
 test('상태와 템플릿 목록을 돌려준다', async () => {
   const s = await call('/api/status');
   assert.equal(s.body.llm, 'mock(오프라인 예시)');
@@ -268,6 +281,7 @@ test('로컬 영상 모델: 설정에서 "이 Mac"을 고르면 CLI로 샷 영�
     const args = readFileSync(log, 'utf8');
     assert.match(args, /--distilled/);
     assert.match(args, /--height 960 --width 544/);
+    assert.match(args, /--image \S+ 0 1 0 /, '원본 PNG를 불필요하게 FFmpeg 파이프로 재압축하지 않는다');
   } finally {
     delete process.env.YTS_LTX_CLI;
     await call('/api/settings', { method: 'PUT', body: { video: { provider: 'none' } } });
