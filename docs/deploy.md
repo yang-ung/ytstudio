@@ -56,3 +56,7 @@ cd ~/.local/share/ytstudio && /usr/bin/python3 -m venv melotts-venv
 ```bash
 node experiments/honey-sample/build.mjs --tts melo --out ~/.local/share/ytstudio/samples/honey-melo.mp4
 ```
+
+## 레퍼런스 분석 도구
+
+[고정 분석 API와 설치](reference-trials.md)를 따른다. Node 의존성·기존 TTS 환경은 그대로이며 세 개 분리 연구 venv만 추가한다. 서버/worker 변경은 위 앱 단독 중지·백업·ff-only 절차로 반영한다. 인증과 기존 프로젝트/미디어 해시를 보존하고, 배포 후 인증된 trial API/PNG를 실제 호출하여 후보별 상태·버전·해시와 임시 파일 제거를 확인한다. mock 테스트 통과를 실제 모델 실행이나 내용 품질 입증으로 보고하지 않는다.

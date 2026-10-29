@@ -1,0 +1,7 @@
+# Tested direct package versions; transitive versions are included in each result's environment fingerprint.
+yt-dlp[default]==2026.10.26
+youtube-transcript-api==1.2.4
+scenedetect==0.7.2
+google-api-python-client==2.201.0
+opencv-python-headless==5.0.0.93
+pillow==13.0.0

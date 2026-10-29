@@ -15,6 +15,7 @@ import { publicSettings, updateSettings } from './lib/settings.mjs';
 import { stripSpeakers } from './lib/dialogue.mjs';
 import { comfyCheck } from './lib/comfy.mjs';
 import { CHART_CATEGORIES, CHART_PERIODS, getReference, listReferences, referenceStructure, shortsChart, startAnalysis } from './lib/references.mjs';
+import { referenceTrials } from './lib/reference-trials.mjs';
 import { PRIVACY, authUrl, disconnect, finishAuth, uploadVideo, youtubeStatus } from './lib/youtube.mjs';
 import { COOKIE, allowLoginAttempt, authEnabled, checkInvite, checkPassword, clearLoginAttempts, cookieValue, issueSession, validSession } from './lib/auth.mjs';
 
@@ -106,6 +107,15 @@ function listSamples() {
 async function api(req, res, url) {
   const parts = url.pathname.split('/').filter(Boolean).slice(1); // after 'api'
   const m = req.method;
+  if (parts[0] === 'reference-trials' && parts.length === 2) {
+    if (!/^[A-Za-z0-9_-]{11}$/.test(parts[1])) throw new HttpError(400, '영상 ID가 올바르지 않습니다.');
+    if (m === 'GET') { const result = referenceTrials.read(parts[1]); if (!result) throw new HttpError(404, '시험 결과가 없습니다.'); return send(res, 200, result); }
+    if (m === 'POST') {
+      const body = await readJson(req);
+      try { return send(res, 202, referenceTrials.start(parts[1], body)); }
+      catch (error) { throw new HttpError(error.status === 409 ? 409 : 400, error.message); }
+    }
+  }
   if (m === 'GET' && parts[0] === 'status') {
     const llm = getLLM();
     let voices = [];
@@ -366,7 +376,12 @@ function serveFile(res, file, cache = 'no-cache') {
 function serveMedia(req, res, url) {
   const [, kind, id, ...rest] = url.pathname.split('/');
   let base, file;
-  if (kind === 'reference-media') { // /reference-media/<영상 id>/sheet.jpg
+  if (kind === 'reference-trial-media') {
+    if (!/^[A-Za-z0-9_-]{11}$/.test(id || '') || rest.join('/') !== 'sheet.png') { res.writeHead(404); return res.end(); }
+    file = referenceTrials.sheetFile(id);
+    if (!file) { res.writeHead(404); return res.end(); }
+    return serveFile(res, file, 'no-store');
+  } else if (kind === 'reference-media') { // /reference-media/<영상 id>/sheet.jpg
     if (!/^[\w-]{11}$/.test(id || '') || rest.join('/') !== 'sheet.jpg') { res.writeHead(404); return res.end(); }
     base = resolve(dataDir(), 'references', id); file = resolve(base, 'sheet.jpg');
   } else if (kind === 'samples-media') { // /samples-media/<파일>
@@ -431,12 +446,12 @@ export function createApp() {
         return send(res, 200, { ok: true });
       }
       if (authEnabled() && !validSession(cookieValue(req)) && !PUBLIC_FILES.has(url.pathname)) {
-        if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/media/') || url.pathname.startsWith('/samples-media/') || url.pathname.startsWith('/reference-media/')) throw new HttpError(401, '로그인이 필요합니다.');
+        if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/media/') || url.pathname.startsWith('/samples-media/') || url.pathname.startsWith('/reference-media/') || url.pathname.startsWith('/reference-trial-media/')) throw new HttpError(401, '로그인이 필요합니다.');
         res.writeHead(302, { Location: '/login.html' });
         return res.end();
       }
       if (url.pathname.startsWith('/api/')) return await api(req, res, url);
-      if (url.pathname.startsWith('/media/') || url.pathname.startsWith('/samples-media/') || url.pathname.startsWith('/reference-media/')) return serveMedia(req, res, url);
+      if (url.pathname.startsWith('/media/') || url.pathname.startsWith('/samples-media/') || url.pathname.startsWith('/reference-media/') || url.pathname.startsWith('/reference-trial-media/')) return serveMedia(req, res, url);
       const rel = url.pathname === '/' ? 'index.html' : normalize(url.pathname).replace(/^[/\\]+/, '');
       const file = resolve(ROOT, 'web', rel);
       if (!file.startsWith(resolve(ROOT, 'web') + sep)) { res.writeHead(403); return res.end(); }
